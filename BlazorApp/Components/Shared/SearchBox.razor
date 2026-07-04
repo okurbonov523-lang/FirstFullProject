@@ -1,0 +1,33 @@
+<div class="search-box">
+    <i class="bi bi-search"></i>
+    <input type="text"
+           class="search-input"
+           placeholder="Поиск курсов, студентов, преподавателей..."
+           @bind="_query"
+           @bind:event="oninput"
+           @onkeydown="HandleKeyDown" />
+    @if (!string.IsNullOrEmpty(_query))
+    {
+        <button class="clear-btn" @onclick="Clear" aria-label="Clear">
+            <i class="bi bi-x-circle-fill"></i>
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OnSearch { get; set; }
+
+    private string _query = string.Empty;
+
+    private async Task HandleKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await OnSearch.InvokeAsync(_query);
+    }
+
+    private async Task Clear()
+    {
+        _query = string.Empty;
+        await OnSearch.InvokeAsync(_query);
+    }
+}

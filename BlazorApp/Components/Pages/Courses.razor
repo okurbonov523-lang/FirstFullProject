@@ -1,0 +1,510 @@
+@page "/courses"
+@attribute [Authorize(Roles = "Admin,Instructor")]
+@using Application.DTOs.CategoryDto
+@using Application.DTOs.CourseDto
+@using Application.DTOs.EnrollmentDto
+@using Application.DTOs.StudentDto
+@using Application.DTOs.UserDto
+@using BlazorApp.Services.Api
+@inject CourseApiClient CourseApi
+@inject CategoryApiClient CategoryApi
+@inject EnrollmentApiClient EnrollmentApi
+@inject StudentApiClient StudentApi
+@inject UserApiClient UserApi
+@inject MeApiClient MeApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Курсы — Course Academy</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Курсы</h4>
+        <p class="text-secondary-soft small mb-0">Управление курсами платформы</p>
+    </div>
+    <button class="btn btn-brand" @onclick="OpenCreate">
+        <i class="bi bi-plus-lg me-1"></i> Новый курс
+    </button>
+</div>
+
+<div class="glass-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-12 col-md-4">
+            <input class="form-control" placeholder="Поиск по названию..." @bind="_filter.SearchTerm" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+        </div>
+        <div class="col-6 col-md-3">
+            <select class="form-select" @bind="_selectedCategoryId">
+                <option value="0">Все категории</option>
+                @foreach (var c in _categories)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <select class="form-select" @bind="_selectedStatus">
+                <option value="">Любой статус</option>
+                <option value="true">Опубликован</option>
+                <option value="false">Черновик</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-grid">
+            <button class="btn btn-ghost" @onclick="ApplyFiltersAsync">
+                <i class="bi bi-funnel me-1"></i> Применить
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card p-4">
+    <CourseTable Courses="_courses" IsLoading="_loading"
+                 OnView="ViewCourse" OnEdit="OpenEdit" OnDelete="ConfirmDelete" OnTogglePublish="TogglePublishAsync"
+                 OnManageStudents="OpenManageStudentsAsync" />
+    <PaginationComponent CurrentPage="_filter.Page" TotalPages="_totalPages" TotalCount="_totalCount" OnPageChanged="ChangePageAsync" />
+</div>
+
+<ModalComponent IsOpen="_showEditor" Title="@(_editingId is null ? "Новый курс" : "Редактировать курс")" OnClose="CloseEditor">
+    <ChildContent>
+        <div class="mb-3">
+            <label class="form-label">Название</label>
+            <input class="form-control" @bind="_form.Title" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Описание</label>
+            <textarea class="form-control" rows="3" @bind="_form.Description"></textarea>
+        </div>
+        <div class="row g-2">
+            <div class="col-6">
+                <label class="form-label">Цена, $</label>
+                <input type="number" step="0.01" class="form-control" @bind="_form.Price" />
+            </div>
+            <div class="col-6">
+                <label class="form-label">Уровень</label>
+                <select class="form-select" @bind="_form.Level">
+                    <option value="1">Beginner</option>
+                    <option value="2">Intermediate</option>
+                    <option value="3">Advanced</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-3">
+            <label class="form-label">Категория</label>
+            <select class="form-select" @bind="_form.CategoryId">
+                @foreach (var c in _categories)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+        @if (_editingId is null)
+        {
+            <div class="mt-3">
+                <label class="form-label">Преподаватель</label>
+                @if (_isAdmin)
+                {
+                    @if (_instructorsLoading)
+                    {
+                        <div class="skeleton" style="height:38px;"></div>
+                    }
+                    else
+                    {
+                        <select class="form-select" @bind="_form.InstructorId">
+                            <option value="0">— Выберите преподавателя —</option>
+                            @foreach (var i in _instructors)
+                            {
+                                <option value="@i.Id">@i.FullName (@i.Email)</option>
+                            }
+                        </select>
+                        @if (_instructors.Count == 0)
+                        {
+                            <div class="text-muted-soft small mt-1">
+                                Список пуст — либо преподавателей ещё нет, либо не удалось загрузить список.
+                                <button type="button" class="btn btn-link p-0 small align-baseline" @onclick="ReloadInstructorsAsync">Обновить</button>
+                            </div>
+                        }
+                    }
+                }
+                else
+                {
+                    <div class="text-muted-soft small">Курс будет создан от вашего имени.</div>
+                }
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_formError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_formError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="CloseEditor">Отмена</button>
+        <button class="btn btn-brand" @onclick="SaveAsync">Сохранить</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showDeleteConfirm" Title="Удалить курс?" OnClose="() => _showDeleteConfirm = false">
+    <ChildContent>
+        <p class="text-secondary-soft mb-0">
+            Вы уверены, что хотите удалить курс «@(_deletingCourse?.Title)»? Это действие необратимо.
+        </p>
+        @if (!string.IsNullOrEmpty(_deleteError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_deleteError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showDeleteConfirm = false">Отмена</button>
+        <button class="btn btn-brand" style="background:var(--danger); box-shadow:none;" @onclick="DeleteAsync">Удалить</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showStudentsModal" Title="@("Студенты курса «" + _managingCourse?.Title + "»")" OnClose="() => _showStudentsModal = false">
+    <ChildContent>
+        <div class="d-flex gap-2 align-items-end mb-3">
+            <div class="flex-grow-1">
+                <label class="form-label">Добавить студента</label>
+                <select class="form-select" @bind="_selectedStudentIdToEnroll">
+                    <option value="0">— Выберите студента —</option>
+                    @foreach (var s in _enrollableStudents)
+                    {
+                        <option value="@s.Id">@s.FullName (@s.Email)</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-brand text-nowrap" @onclick="EnrollStudentAsync">
+                <i class="bi bi-plus-lg me-1"></i> Записать
+            </button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_studentsError))
+        {
+            <div class="login-error mb-3"><i class="bi bi-exclamation-circle-fill"></i> @_studentsError</div>
+        }
+
+        @if (_studentsLoading)
+        {
+            <div class="skeleton" style="height:120px;"></div>
+        }
+        else if (_courseEnrollments.Count == 0)
+        {
+            <div class="text-center text-muted-soft py-4">На этот курс пока никто не записан</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Студент</th>
+                            <th>Статус</th>
+                            <th>Прогресс</th>
+                            <th class="text-end">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in _courseEnrollments)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@e.StudentName</td>
+                                <td><span class="badge-soft @StatusBadge(e.Status)">@StatusLabel(e.Status)</span></td>
+                                <td>@e.ProgressPercent%</td>
+                                <td class="text-end">
+                                    <button class="btn-icon btn-sm-soft danger" title="Отчислить" @onclick="() => UnenrollAsync(e)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showStudentsModal = false">Закрыть</button>
+    </FooterContent>
+</ModalComponent>
+
+@code {
+    private List<GetCourseDto> _courses = [];
+    private List<GetCategoryDto> _categories = [];
+    private readonly CourseFilterDto _filter = new() { Page = 1, PageSize = 10 };
+    private int _selectedCategoryId;
+    private string _selectedStatus = "";
+    private int _totalPages = 1;
+    private int _totalCount;
+    private bool _loading = true;
+
+    private bool _showEditor;
+    private int? _editingId;
+    private CourseFormModel _form = new();
+    private string? _formError;
+    private bool _isAdmin;
+    private List<GetUserDto> _instructors = [];
+    private bool _instructorsLoading;
+
+    private bool _showDeleteConfirm;
+    private GetCourseDto? _deletingCourse;
+    private string? _deleteError;
+
+    private bool _showStudentsModal;
+    private GetCourseDto? _managingCourse;
+    private List<GetEnrollmentDto> _courseEnrollments = [];
+    private List<GetStudentDto> _allStudents = [];
+    private List<GetStudentDto> _enrollableStudents = [];
+    private int _selectedStudentIdToEnroll;
+    private bool _studentsLoading;
+    private string? _studentsError;
+
+    protected override void OnInitialized() => PageTitle.Set("Курсы");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cats = await CategoryApi.GetFilteredAsync(new CategoryFilterDto { PageSize = 100 });
+        _categories = cats.Items.ToList();
+
+        var me = await MeApi.GetMeAsync();
+        _isAdmin = me is { IsSuccess: true, Data.Role: "Admin" };
+
+        await LoadAsync();
+    }
+
+    private async Task EnsureInstructorsLoadedAsync()
+    {
+        if (!_isAdmin || _instructors.Count > 0) return;
+        await ReloadInstructorsAsync();
+    }
+
+    private async Task ReloadInstructorsAsync()
+    {
+        _instructorsLoading = true;
+        StateHasChanged();
+
+        var result = await UserApi.GetFilteredAsync(new UserFilterDto { Role = "Instructor", PageSize = 200, IsActive = true });
+        _instructors = result.Items.ToList();
+
+        _instructorsLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        _filter.CategoryId = _selectedCategoryId > 0 ? _selectedCategoryId : null;
+        _filter.IsPublished = _selectedStatus switch { "true" => true, "false" => false, _ => null };
+
+        var result = await CourseApi.GetFilteredAsync(_filter);
+        _courses = result.Items.ToList();
+        _totalPages = result.TotalPages;
+        _totalCount = result.TotalCount;
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _filter.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnSearchKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ApplyFiltersAsync();
+    }
+
+    private async Task ChangePageAsync(int page)
+    {
+        _filter.Page = page;
+        await LoadAsync();
+    }
+
+    private async Task OpenCreate()
+    {
+        _editingId = null;
+        _form = new CourseFormModel { CategoryId = _categories.FirstOrDefault()?.Id ?? 0, Level = 1 };
+        _formError = null;
+        _showEditor = true;
+        await EnsureInstructorsLoadedAsync();
+    }
+
+    private void OpenEdit(GetCourseDto course)
+    {
+        _editingId = course.Id;
+        _form = new CourseFormModel
+        {
+            Title = course.Title,
+            Description = course.Description,
+            Price = course.Price,
+            Level = course.Level switch { "Intermediate" => 2, "Advanced" => 3, _ => 1 },
+            CategoryId = course.CategoryId
+        };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void ViewCourse(GetCourseDto course) => OpenEdit(course);
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_form.Title) || string.IsNullOrWhiteSpace(_form.Description))
+        {
+            _formError = "Заполните название и описание.";
+            return;
+        }
+
+        if (_editingId is null && _isAdmin && _form.InstructorId <= 0)
+        {
+            _formError = "Выберите преподавателя из списка.";
+            return;
+        }
+
+        var result = _editingId is null
+            ? await CourseApi.CreateAsync(new CreateCourseDto
+            {
+                Title = _form.Title,
+                Description = _form.Description,
+                Price = _form.Price,
+                Level = _form.Level,
+                CategoryId = _form.CategoryId,
+                InstructorId = _form.InstructorId
+            })
+            : await CourseApi.UpdateAsync(_editingId.Value, new UpdateCourseDto
+            {
+                Title = _form.Title,
+                Description = _form.Description,
+                Price = _form.Price,
+                Level = _form.Level,
+                CategoryId = _form.CategoryId
+            });
+
+        if (!result.IsSuccess)
+        {
+            _formError = result.Error ?? "Не удалось сохранить курс.";
+            return;
+        }
+
+        _showEditor = false;
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(GetCourseDto course)
+    {
+        _deletingCourse = course;
+        _deleteError = null;
+        _showDeleteConfirm = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deletingCourse is null) return;
+
+        var result = await CourseApi.DeleteAsync(_deletingCourse.Id);
+        if (!result.IsSuccess)
+        {
+            _deleteError = result.Error ?? "Не удалось удалить курс.";
+            return;
+        }
+
+        _showDeleteConfirm = false;
+        await LoadAsync();
+    }
+
+    private async Task TogglePublishAsync(GetCourseDto course)
+    {
+        await CourseApi.SetPublishedAsync(course.Id, !course.IsPublished);
+        await LoadAsync();
+    }
+
+    private async Task OpenManageStudentsAsync(GetCourseDto course)
+    {
+        _managingCourse = course;
+        _selectedStudentIdToEnroll = 0;
+        _studentsError = null;
+        _showStudentsModal = true;
+        _studentsLoading = true;
+        StateHasChanged();
+
+        if (_allStudents.Count == 0)
+        {
+            var students = await StudentApi.GetFilteredAsync(new StudentFilterDto { PageSize = 500 });
+            _allStudents = students.Items.ToList();
+        }
+
+        var enrollments = await EnrollmentApi.GetFilteredAsync(new EnrollmentFilterDto { CourseId = course.Id, PageSize = 200 });
+        _courseEnrollments = enrollments.Items.ToList();
+
+        var enrolledStudentIds = _courseEnrollments.Select(e => e.StudentId).ToHashSet();
+        _enrollableStudents = _allStudents.Where(s => !enrolledStudentIds.Contains(s.Id)).ToList();
+
+        _studentsLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task EnrollStudentAsync()
+    {
+        if (_managingCourse is null || _selectedStudentIdToEnroll <= 0)
+        {
+            _studentsError = "Выберите студента из списка.";
+            return;
+        }
+
+        var result = await EnrollmentApi.CreateAsync(new CreateEnrollmentDto
+        {
+            CourseId = _managingCourse.Id,
+            StudentId = _selectedStudentIdToEnroll
+        });
+
+        if (!result.IsSuccess)
+        {
+            _studentsError = result.Error ?? "Не удалось записать студента на курс.";
+            return;
+        }
+
+        _studentsError = null;
+        await OpenManageStudentsAsync(_managingCourse);
+        await LoadAsync();
+    }
+
+    private async Task UnenrollAsync(GetEnrollmentDto enrollment)
+    {
+        if (_managingCourse is null) return;
+
+        var result = await EnrollmentApi.DeleteAsync(enrollment.Id);
+        if (!result.IsSuccess)
+        {
+            _studentsError = result.Error ?? "Не удалось отчислить студента.";
+            return;
+        }
+
+        await OpenManageStudentsAsync(_managingCourse);
+        await LoadAsync();
+    }
+
+    private static string StatusBadge(string status) => status switch
+    {
+        "Active" => "badge-success",
+        "Completed" => "badge-info",
+        "Cancelled" => "badge-danger",
+        _ => "badge-neutral"
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Active" => "Активна",
+        "Completed" => "Завершена",
+        "Cancelled" => "Отменена",
+        _ => status
+    };
+
+    private class CourseFormModel
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int Level { get; set; } = 1;
+        public int CategoryId { get; set; }
+        public int InstructorId { get; set; }
+    }
+}

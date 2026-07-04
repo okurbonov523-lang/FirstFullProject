@@ -1,0 +1,141 @@
+@using Application.DTOs.CourseDto
+
+<div class="table-responsive">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Курс</th>
+                <th>Автор</th>
+                <th>Категория</th>
+                <th>Цена</th>
+                <th>Студенты</th>
+                <th>Рейтинг</th>
+                <th>Дата создания</th>
+                <th>Статус</th>
+                @if (ShowActions)
+                {
+                    <th class="text-end">Действия</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @if (IsLoading)
+            {
+                @for (var i = 0; i < 5; i++)
+                {
+                    <tr>
+                        <td colspan="9"><div class="skeleton" style="height:20px;"></div></td>
+                    </tr>
+                }
+            }
+            else if (Courses.Count == 0)
+            {
+                <tr>
+                    <td colspan="9" class="text-center text-muted-soft py-4">Курсы не найдены</td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var course in Courses)
+                {
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="course-thumb">
+                                    @if (!string.IsNullOrWhiteSpace(course.ThumbnailPath))
+                                    {
+                                        <img src="@course.ThumbnailPath" alt="" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-journal-bookmark"></i>
+                                    }
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold text-truncate" style="max-width: 170px;">@course.Title</div>
+                                    <div class="text-muted-soft small">@course.Level</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-truncate" style="max-width:110px;">@course.InstructorName</td>
+                        <td><span class="badge-soft badge-neutral">@course.CategoryName</span></td>
+                        <td class="fw-semibold">$@course.Price.ToString("0.##")</td>
+                        <td>@course.StudentCount</td>
+                        <td>
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-star-fill" style="color:var(--warning); font-size:0.75rem;"></i>
+                                @course.AverageRating.ToString("0.0")
+                            </span>
+                        </td>
+                        <td class="text-secondary-soft">@course.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                        <td>
+                            @if (course.IsPublished)
+                            {
+                                <span class="badge-soft badge-success"><i class="bi bi-check-circle-fill"></i> Активен</span>
+                            }
+                            else
+                            {
+                                <span class="badge-soft badge-warning"><i class="bi bi-clock-fill"></i> Черновик</span>
+                            }
+                        </td>
+                        @if (ShowActions)
+                        {
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1 position-relative">
+                                    <button class="btn-icon btn-sm-soft" title="Управление студентами" @onclick="() => OnManageStudents.InvokeAsync(course)">
+                                        <i class="bi bi-people"></i>
+                                    </button>
+                                    <button class="btn-icon btn-sm-soft" title="Ещё" @onclick="() => ToggleMenu(course.Id)">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+
+                                    @if (_openMenuCourseId == course.Id)
+                                    {
+                                        <div class="course-actions-menu glass-card fade-in">
+                                            <button class="course-actions-item" @onclick="() => Run(course, OnView)">
+                                                <i class="bi bi-eye"></i> Подробнее
+                                            </button>
+                                            <button class="course-actions-item" @onclick="() => Run(course, OnTogglePublish)">
+                                                <i class="bi @(course.IsPublished ? "bi-eye-slash" : "bi-broadcast")"></i>
+                                                @(course.IsPublished ? "Снять с публикации" : "Опубликовать")
+                                            </button>
+                                            <button class="course-actions-item" @onclick="() => Run(course, OnEdit)">
+                                                <i class="bi bi-pencil"></i> Редактировать
+                                            </button>
+                                            <div class="course-actions-divider"></div>
+                                            <button class="course-actions-item text-danger-item" @onclick="() => Run(course, OnDelete)">
+                                                <i class="bi bi-trash"></i> Удалить
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            </td>
+                        }
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter] public List<GetCourseDto> Courses { get; set; } = [];
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public bool ShowActions { get; set; } = true;
+    [Parameter] public EventCallback<GetCourseDto> OnView { get; set; }
+    [Parameter] public EventCallback<GetCourseDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<GetCourseDto> OnDelete { get; set; }
+    [Parameter] public EventCallback<GetCourseDto> OnTogglePublish { get; set; }
+    [Parameter] public EventCallback<GetCourseDto> OnManageStudents { get; set; }
+
+    private int? _openMenuCourseId;
+
+    private void ToggleMenu(int courseId) =>
+        _openMenuCourseId = _openMenuCourseId == courseId ? null : courseId;
+
+    private async Task Run(GetCourseDto course, EventCallback<GetCourseDto> callback)
+    {
+        _openMenuCourseId = null;
+        await callback.InvokeAsync(course);
+    }
+}

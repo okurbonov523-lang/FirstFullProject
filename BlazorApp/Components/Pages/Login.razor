@@ -1,0 +1,61 @@
+@page "/login"
+@layout BlazorApp.Components.Layout.EmptyLayout
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@using Microsoft.AspNetCore.Components
+
+<PageTitle>Вход — Course Academy</PageTitle>
+
+<div class="login-screen">
+    <div class="login-glow"></div>
+
+    <div class="login-card glass-card fade-in">
+        <div class="login-brand">
+            <div class="brand-mark-lg">
+                <i class="bi bi-mortarboard-fill"></i>
+            </div>
+            <h4 class="fw-bold mb-0">Course Academy</h4>
+            <p class="text-secondary-soft small mb-0">Панель управления платформой</p>
+        </div>
+
+        <form method="post" action="/account/login" class="mt-4">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" name="email" class="form-control" placeholder="admin@gmail.com" required />
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Пароль</label>
+                <input type="password" name="password" class="form-control" placeholder="••••••••" required />
+            </div>
+
+            <div class="text-end mb-3">
+                <a href="/forgot-password" class="small">Забыли пароль?</a>
+            </div>
+
+            @if (Error is not null)
+            {
+                <div class="login-error">
+                    <i class="bi bi-exclamation-circle-fill"></i> Неверный email или пароль.
+                </div>
+            }
+
+            <button type="submit" class="btn btn-brand w-100 mt-2">
+                Войти
+            </button>
+        </form>
+
+        <p class="text-center text-secondary-soft small mt-3 mb-0">
+            Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+        </p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+}

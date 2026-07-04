@@ -1,0 +1,205 @@
+@page "/categories"
+@attribute [Authorize(Roles = "Admin")]
+@using Application.DTOs.CategoryDto
+@using BlazorApp.Services.Api
+@inject CategoryApiClient CategoryApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Категории — Course Academy</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Категории</h4>
+        <p class="text-secondary-soft small mb-0">Категории курсов платформы</p>
+    </div>
+    <button class="btn btn-brand" @onclick="OpenCreate">
+        <i class="bi bi-plus-lg me-1"></i> Новая категория
+    </button>
+</div>
+
+<div class="row g-3">
+    @if (_loading)
+    {
+        @for (var i = 0; i < 6; i++)
+        {
+            <div class="col-12 col-sm-6 col-lg-4"><div class="skeleton" style="height:110px;"></div></div>
+        }
+    }
+    else if (_categories.Count == 0)
+    {
+        <div class="col-12"><div class="glass-card p-5 text-center text-muted-soft">Категории не найдены</div></div>
+    }
+    else
+    {
+        @foreach (var category in _categories)
+        {
+            <div class="col-12 col-sm-6 col-lg-4">
+                <div class="glass-card hoverable p-3 h-100 d-flex align-items-start gap-3">
+                    <span class="stat-icon-sm">
+                        <i class="bi @(string.IsNullOrWhiteSpace(category.Icon) ? "bi-tag-fill" : category.Icon)"></i>
+                    </span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-semibold">@category.Name</div>
+                        <div class="text-muted-soft small">@category.Description</div>
+                    </div>
+                    <div class="d-flex flex-column gap-1">
+                        <button class="btn-icon btn-sm-soft" @onclick="() => OpenEdit(category)"><i class="bi bi-pencil"></i></button>
+                        <button class="btn-icon btn-sm-soft danger" @onclick="() => ConfirmDelete(category)"><i class="bi bi-trash"></i></button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+<ModalComponent IsOpen="_showEditor" Title="@(_editingId is null ? "Новая категория" : "Редактировать категорию")" OnClose="CloseEditor">
+    <ChildContent>
+        <div class="mb-3">
+            <label class="form-label">Название</label>
+            <input class="form-control" @bind="_form.Name" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Описание</label>
+            <textarea class="form-control" rows="2" @bind="_form.Description"></textarea>
+        </div>
+        <div class="mb-1">
+            <label class="form-label">Иконка (Bootstrap Icons класс)</label>
+            <input class="form-control" @bind="_form.Icon" placeholder="bi-code-slash" />
+        </div>
+        @if (!string.IsNullOrEmpty(_formError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_formError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="CloseEditor">Отмена</button>
+        <button class="btn btn-brand" @onclick="SaveAsync">Сохранить</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showDeleteConfirm" Title="Удалить категорию?" OnClose="() => _showDeleteConfirm = false">
+    <ChildContent>
+        <p class="text-secondary-soft mb-0">
+            Вы уверены, что хотите удалить категорию «@(_deletingCategory?.Name)»? Удаление невозможно, если в категории ещё остались курсы.
+        </p>
+        @if (!string.IsNullOrEmpty(_deleteError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_deleteError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showDeleteConfirm = false">Отмена</button>
+        <button class="btn btn-brand" style="background:var(--danger); box-shadow:none;" @onclick="DeleteAsync">Удалить</button>
+    </FooterContent>
+</ModalComponent>
+
+<style>
+    .stat-icon-sm {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: var(--gradient-primary);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+</style>
+
+@code {
+    private List<GetCategoryDto> _categories = [];
+    private bool _loading = true;
+
+    private bool _showEditor;
+    private int? _editingId;
+    private CategoryFormModel _form = new();
+    private string? _formError;
+
+    private bool _showDeleteConfirm;
+    private GetCategoryDto? _deletingCategory;
+    private string? _deleteError;
+
+    protected override void OnInitialized() => PageTitle.Set("Категории");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+        var result = await CategoryApi.GetFilteredAsync(new CategoryFilterDto { PageSize = 100 });
+        _categories = result.Items.ToList();
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private void OpenCreate()
+    {
+        _editingId = null;
+        _form = new CategoryFormModel();
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void OpenEdit(GetCategoryDto category)
+    {
+        _editingId = category.Id;
+        _form = new CategoryFormModel { Name = category.Name, Description = category.Description, Icon = category.Icon };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_form.Name))
+        {
+            _formError = "Введите название категории.";
+            return;
+        }
+
+        var result = _editingId is null
+            ? await CategoryApi.CreateAsync(new CreateCategoryDto { Name = _form.Name, Description = _form.Description, Icon = _form.Icon })
+            : await CategoryApi.UpdateAsync(_editingId.Value, new UpdateCategoryDto { Name = _form.Name, Description = _form.Description, Icon = _form.Icon });
+
+        if (!result.IsSuccess)
+        {
+            _formError = result.Error ?? "Не удалось сохранить категорию.";
+            return;
+        }
+
+        _showEditor = false;
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(GetCategoryDto category)
+    {
+        _deletingCategory = category;
+        _deleteError = null;
+        _showDeleteConfirm = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deletingCategory is null) return;
+
+        var result = await CategoryApi.DeleteAsync(_deletingCategory.Id);
+        if (!result.IsSuccess)
+        {
+            _deleteError = result.Error ?? "Не удалось удалить категорию.";
+            return;
+        }
+
+        _showDeleteConfirm = false;
+        await LoadAsync();
+    }
+
+    private class CategoryFormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? Icon { get; set; }
+    }
+}

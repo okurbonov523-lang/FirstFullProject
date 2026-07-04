@@ -1,0 +1,30 @@
+@inject NavigationManager Nav
+
+<header class="topbar glass-panel">
+    <div class="topbar-left">
+        <button class="btn-icon d-lg-none me-2" @onclick="ToggleSidebar" aria-label="Toggle menu">
+            <i class="bi bi-list"></i>
+        </button>
+        <h5 class="page-title mb-0">@PageTitle</h5>
+    </div>
+
+    <div class="topbar-right">
+        <SearchBox />
+
+        <NotificationPanel />
+
+        <button class="btn-icon position-relative" title="Сообщения">
+            <i class="bi bi-envelope"></i>
+        </button>
+
+        <ProfileDropdown CurrentUser="CurrentUser" />
+    </div>
+</header>
+
+@code {
+    [Parameter] public string PageTitle { get; set; } = "Dashboard";
+    [Parameter] public Application.DTOs.MeDto.GetMeDto? CurrentUser { get; set; }
+    [Parameter] public EventCallback OnToggleSidebar { get; set; }
+
+    private async Task ToggleSidebar() => await OnToggleSidebar.InvokeAsync();
+}

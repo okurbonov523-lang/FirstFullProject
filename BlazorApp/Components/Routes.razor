@@ -1,0 +1,30 @@
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.DashboardLayout)">
+            <NotAuthorized Context="authState">
+                @{ RedirectNotAuthorized(authState); }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private void RedirectNotAuthorized(Microsoft.AspNetCore.Components.Authorization.AuthenticationState authState)
+    {
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            var returnUrl = Uri.EscapeDataString(new Uri(Nav.Uri).PathAndQuery);
+            Nav.NavigateTo($"/login?returnUrl={returnUrl}", forceLoad: false);
+            return;
+        }
+
+        // Logged in but lacks the role for this page (e.g. Instructor/Student hitting an
+        // Admin-only route) - send them to a page their role can actually use instead of
+        // bouncing an already-authenticated user back to the login screen.
+        var role = authState.User.FindFirst("role")?.Value;
+        Nav.NavigateTo(BlazorApp.Services.Auth.AuthEndpoints.FallbackPathForRole(role), forceLoad: false);
+    }
+}

@@ -1,0 +1,491 @@
+@page "/chats"
+@attribute [Authorize]
+@using Application.DTOs.ChatDto
+@using Application.DTOs.CourseDto
+@using Application.DTOs.CourseParticipantDto
+@using Application.DTOs.MentorMessageDto
+@using BlazorApp.Services.Api
+@using BlazorApp.Services.Chat
+@inject ChatApiClient ChatApi
+@inject MentorMessageApiClient MentorApi
+@inject CourseApiClient CourseApi
+@inject CourseParticipantApiClient ParticipantApi
+@inject MeApiClient MeApi
+@inject ChatHubService ChatHub
+@inject NavigationManager Nav
+@inject BlazorApp.Services.PageTitleService PageTitle
+@implements IAsyncDisposable
+
+<PageTitle>Чаты — Course Academy</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Чаты</h4>
+        <p class="text-secondary-soft small mb-0">Групповые чаты по курсам и личные сообщения с ментором</p>
+    </div>
+    <div class="d-flex gap-2">
+        @if (_isAdmin || _isInstructor)
+        {
+            <button class="btn btn-ghost" @onclick="OpenGroupManager">
+                <i class="bi bi-people me-1"></i> Управление группами
+            </button>
+        }
+        <button class="btn btn-brand" @onclick="OpenNewChat">
+            <i class="bi bi-pencil-square me-1"></i> Написать
+        </button>
+    </div>
+</div>
+
+<div class="glass-card chat-shell fade-in" style="height: calc(100vh - 13rem);">
+    <div class="chat-list-pane">
+        @if (_loading)
+        {
+            <div class="p-3 d-flex flex-column gap-2">
+                @for (var i = 0; i < 6; i++)
+                {
+                    <div class="skeleton" style="height:56px;"></div>
+                }
+            </div>
+        }
+        else if (_entries.Count == 0)
+        {
+            <div class="chat-empty-state p-4">
+                <i class="bi bi-chat-dots" style="font-size:2rem;"></i>
+                <span class="small">Пока нет ни одного чата</span>
+                <button class="btn btn-brand btn-sm-soft mt-2" @onclick="OpenNewChat">Написать первым</button>
+            </div>
+        }
+        else
+        {
+            @foreach (var entry in _entries)
+            {
+                <div class="chat-list-item" @onclick="() => OpenChat(entry)">
+                    <span class="avatar" style="width:44px;height:44px;">
+                        @if (!string.IsNullOrWhiteSpace(entry.AvatarUrl))
+                        {
+                            <img src="@entry.AvatarUrl" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" alt="" />
+                        }
+                        else
+                        {
+                            <i class="bi @(entry.Type == "group" ? "bi-people-fill" : "bi-person-fill")"></i>
+                        }
+                    </span>
+                    <div class="min-w-0">
+                        <div class="chat-list-name">
+                            @entry.Name
+                            @if (entry.IsMentorGroup)
+                            {
+                                <span class="badge-soft badge-primary ms-1">менторская</span>
+                            }
+                        </div>
+                        <div class="chat-list-preview">@(entry.Preview ?? "Нет сообщений")</div>
+                    </div>
+                    <div class="chat-list-meta">
+                        @if (entry.Time.HasValue)
+                        {
+                            <div class="chat-list-time">@entry.Time.Value.ToLocalTime().ToString("HH:mm")</div>
+                        }
+                        @if (entry.Unread > 0)
+                        {
+                            <div class="chat-unread-badge">@entry.Unread</div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="chat-window">
+        <div class="chat-empty-state">
+            <i class="bi bi-chat-square-text" style="font-size:2.5rem;"></i>
+            <span>Выберите чат слева, чтобы начать переписку</span>
+        </div>
+    </div>
+</div>
+
+<ModalComponent IsOpen="_showNewChatModal" Title="Написать" OnClose="() => _showNewChatModal = false">
+    <ChildContent>
+        @if (_partnersLoading)
+        {
+            <div class="skeleton" style="height:160px;"></div>
+        }
+        else if (_partners.Count == 0)
+        {
+            <div class="text-center text-muted-soft py-4">
+                @(_currentRole == "Student"
+                    ? "У вас пока нет ментора — запишитесь на курс, чтобы появился собеседник."
+                    : "У вас пока нет ни одного студента, с которым можно начать переписку.")
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-1">
+                @foreach (var p in _partners)
+                {
+                    <div class="chat-list-item" style="border-radius:12px;" @onclick="() => StartChatWith(p.UserId)">
+                        <span class="avatar" style="width:38px;height:38px;">
+                            @if (!string.IsNullOrWhiteSpace(p.AvatarUrl))
+                            {
+                                <img src="@p.AvatarUrl" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" alt="" />
+                            }
+                            else
+                            {
+                                <i class="bi bi-person-fill"></i>
+                            }
+                        </span>
+                        <div class="min-w-0">
+                            <div class="chat-list-name">@p.FullName</div>
+                            <div class="chat-list-preview">@(p.Role == "Instructor" ? "Ментор" : "Студент")</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showNewChatModal = false">Закрыть</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showGroupManager" Title="Управление группами" OnClose="() => _showGroupManager = false">
+    <ChildContent>
+        <div class="mb-3">
+            <label class="form-label">Курс</label>
+            <select class="form-select" @bind="_selectedCourseId" @bind:after="OnCourseSelectedAsync">
+                <option value="0">— Выберите курс —</option>
+                @foreach (var c in _myCourses)
+                {
+                    <option value="@c.Id">@c.Title</option>
+                }
+            </select>
+        </div>
+
+        @if (_selectedCourseId > 0)
+        {
+            <div class="glass-card p-3 mb-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-7">
+                        <label class="form-label">Название новой группы</label>
+                        <input class="form-control" @bind="_newGroupName" placeholder="Например: Домашняя работа №2" />
+                    </div>
+                    <div class="col-3">
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="isMentorGroupChk" @bind="_newGroupIsMentor" />
+                            <label class="form-check-label small" for="isMentorGroupChk">Менторская</label>
+                        </div>
+                    </div>
+                    <div class="col-2 d-grid">
+                        <button class="btn btn-brand" @onclick="CreateGroupAsync">Создать</button>
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(_groupManagerError))
+                {
+                    <div class="login-error mt-2">@_groupManagerError</div>
+                }
+            </div>
+
+            @if (_groupsLoading)
+            {
+                <div class="skeleton" style="height:120px;"></div>
+            }
+            else
+            {
+                @foreach (var g in _courseGroups)
+                {
+                    <div class="glass-card p-3 mb-2">
+                        <div class="d-flex justify-content-between align-items-center cursor-pointer" @onclick="() => ToggleGroupAsync(g.Id)">
+                            <div>
+                                <span class="fw-semibold">@g.Name</span>
+                                @if (g.IsMentorGroup)
+                                {
+                                    <span class="badge-soft badge-primary ms-1">менторская</span>
+                                }
+                                <span class="text-muted-soft small ms-2">@g.MemberCount участников</span>
+                            </div>
+                            <i class="bi @(_expandedGroupId == g.Id ? "bi-chevron-up" : "bi-chevron-down")"></i>
+                        </div>
+
+                        @if (_expandedGroupId == g.Id)
+                        {
+                            <div class="mt-3 border-top pt-3" style="border-color:var(--border-soft) !important;">
+                                <div class="d-flex gap-2 align-items-end mb-3">
+                                    <div class="flex-grow-1">
+                                        <select class="form-select" @bind="_selectedUserIdToAdd">
+                                            <option value="0">— Добавить участника —</option>
+                                            @foreach (var p in _addableParticipants)
+                                            {
+                                                <option value="@p.UserId">@p.FullName (@p.Role)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <button class="btn btn-brand text-nowrap" @onclick="AddMemberAsync">Добавить</button>
+                                </div>
+
+                                @if (_membersLoading)
+                                {
+                                    <div class="skeleton" style="height:60px;"></div>
+                                }
+                                else
+                                {
+                                    @foreach (var m in _groupMembers)
+                                    {
+                                        <div class="d-flex justify-content-between align-items-center py-1">
+                                            <span>@m.FullName <span class="text-muted-soft small">(@m.Role)</span></span>
+                                            <button class="btn-icon btn-sm-soft danger" @onclick="() => RemoveMemberAsync(m.UserId)">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showGroupManager = false">Закрыть</button>
+    </FooterContent>
+</ModalComponent>
+
+@code {
+    private bool _loading = true;
+    private List<ChatListEntry> _entries = [];
+
+    private bool _isAdmin;
+    private bool _isInstructor;
+    private string _currentRole = string.Empty;
+    private int _currentUserId;
+
+    private bool _showNewChatModal;
+    private bool _partnersLoading;
+    private List<ChatPartnerDto> _partners = [];
+
+    private bool _showGroupManager;
+    private List<GetCourseDto> _myCourses = [];
+    private int _selectedCourseId;
+    private bool _groupsLoading;
+    private List<GetCourseGroupDto> _courseGroups = [];
+    private string? _newGroupName;
+    private bool _newGroupIsMentor;
+    private string? _groupManagerError;
+
+    private int? _expandedGroupId;
+    private bool _membersLoading;
+    private List<GetGroupMemberDto> _groupMembers = [];
+    private List<GetCourseParticipantDto> _addableParticipants = [];
+    private int _selectedUserIdToAdd;
+
+    protected override void OnInitialized() => PageTitle.Set("Чаты");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var me = await MeApi.GetMeAsync();
+        if (me is { IsSuccess: true, Data: not null })
+        {
+            _currentRole = me.Data.Role;
+            _currentUserId = me.Data.Id;
+            _isAdmin = _currentRole == "Admin";
+            _isInstructor = _currentRole == "Instructor";
+        }
+
+        await LoadChatsAsync();
+        await ChatHub.EnsureConnectedAsync();
+    }
+
+    private async Task LoadChatsAsync()
+    {
+        var groups = await ChatApi.GetMyGroupsAsync();
+        var conversations = await MentorApi.GetConversationsAsync();
+
+        _entries =
+        [
+            .. groups.Select(g => new ChatListEntry
+            {
+                Type = "group",
+                Id = g.Id,
+                Name = $"{g.CourseTitle} · {g.Name}",
+                IsMentorGroup = g.IsMentorGroup,
+                Preview = g.LastMessagePreview,
+                Time = g.LastMessageAt
+            }),
+            .. conversations.Select(c => new ChatListEntry
+            {
+                Type = "mentor",
+                Id = c.OtherUserId,
+                Name = c.OtherUserName,
+                AvatarUrl = c.OtherUserAvatarUrl,
+                Preview = c.LastMessageText,
+                Time = c.LastMessageAt,
+                Unread = c.UnreadCount
+            })
+        ];
+
+        _entries = _entries.OrderByDescending(e => e.Time ?? DateTime.MinValue).ToList();
+        _loading = false;
+    }
+
+    private void OpenChat(ChatListEntry entry) => Nav.NavigateTo($"/chats/{entry.Type}/{entry.Id}");
+
+    private void StartChatWith(int userId)
+    {
+        _showNewChatModal = false;
+        Nav.NavigateTo($"/chats/mentor/{userId}");
+    }
+
+    private async Task OpenNewChat()
+    {
+        _showNewChatModal = true;
+        _partnersLoading = true;
+        StateHasChanged();
+
+        _partners = await MentorApi.GetPartnersAsync();
+        _partnersLoading = false;
+    }
+
+    private async Task OpenGroupManager()
+    {
+        _showGroupManager = true;
+        _groupManagerError = null;
+        _expandedGroupId = null;
+
+        if (_myCourses.Count == 0)
+        {
+            var filter = new CourseFilterDto { PageSize = 200 };
+            if (_isInstructor) filter.InstructorId = _currentUserId;
+
+            var result = await CourseApi.GetFilteredAsync(filter);
+            _myCourses = result.Items.ToList();
+        }
+    }
+
+    private async Task OnCourseSelectedAsync()
+    {
+        _expandedGroupId = null;
+        _groupManagerError = null;
+        await ReloadGroupsListAsync();
+    }
+
+    private async Task ReloadGroupsListAsync()
+    {
+        if (_selectedCourseId <= 0)
+        {
+            _courseGroups = [];
+            return;
+        }
+
+        _groupsLoading = true;
+        StateHasChanged();
+
+        var result = await ChatApi.GetByCourseAsync(_selectedCourseId);
+        _courseGroups = result.IsSuccess ? result.Data ?? [] : [];
+        if (!result.IsSuccess) _groupManagerError = result.Error;
+
+        _groupsLoading = false;
+    }
+
+    private async Task CreateGroupAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newGroupName))
+        {
+            _groupManagerError = "Введите название группы.";
+            return;
+        }
+
+        var result = await ChatApi.CreateGroupAsync(new CreateCourseGroupDto
+        {
+            CourseId = _selectedCourseId,
+            Name = _newGroupName,
+            IsMentorGroup = _newGroupIsMentor
+        });
+
+        if (!result.IsSuccess)
+        {
+            _groupManagerError = result.Error ?? "Не удалось создать группу.";
+            return;
+        }
+
+        _newGroupName = null;
+        _newGroupIsMentor = false;
+        _groupManagerError = null;
+        await ReloadGroupsListAsync();
+    }
+
+    private async Task ToggleGroupAsync(int groupId)
+    {
+        if (_expandedGroupId == groupId)
+        {
+            _expandedGroupId = null;
+            return;
+        }
+
+        _expandedGroupId = groupId;
+        _selectedUserIdToAdd = 0;
+        await LoadMembersAndParticipantsAsync(groupId);
+    }
+
+    private async Task LoadMembersAndParticipantsAsync(int groupId)
+    {
+        _membersLoading = true;
+        StateHasChanged();
+
+        var membersResult = await ChatApi.GetMembersAsync(groupId);
+        _groupMembers = membersResult.IsSuccess ? membersResult.Data ?? [] : [];
+
+        var participantsResult = await ParticipantApi.GetByCourseAsync(_selectedCourseId);
+        var allParticipants = participantsResult.IsSuccess ? participantsResult.Data ?? [] : [];
+        var memberIds = _groupMembers.Select(m => m.UserId).ToHashSet();
+        _addableParticipants = allParticipants.Where(p => !memberIds.Contains(p.UserId)).ToList();
+
+        _membersLoading = false;
+    }
+
+    private async Task AddMemberAsync()
+    {
+        if (_expandedGroupId is null || _selectedUserIdToAdd <= 0) return;
+
+        var result = await ChatApi.AddMemberAsync(_expandedGroupId.Value, _selectedUserIdToAdd);
+        if (!result.IsSuccess)
+        {
+            _groupManagerError = result.Error ?? "Не удалось добавить участника.";
+            return;
+        }
+
+        _selectedUserIdToAdd = 0;
+        await LoadMembersAndParticipantsAsync(_expandedGroupId.Value);
+        await ReloadGroupsListAsync();
+    }
+
+    private async Task RemoveMemberAsync(int userId)
+    {
+        if (_expandedGroupId is null) return;
+
+        var result = await ChatApi.RemoveMemberAsync(_expandedGroupId.Value, userId);
+        if (!result.IsSuccess)
+        {
+            _groupManagerError = result.Error ?? "Не удалось удалить участника.";
+            return;
+        }
+
+        await LoadMembersAndParticipantsAsync(_expandedGroupId.Value);
+        await ReloadGroupsListAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Task.CompletedTask;
+    }
+
+    private class ChatListEntry
+    {
+        public string Type { get; set; } = string.Empty;
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public bool IsMentorGroup { get; set; }
+        public string? AvatarUrl { get; set; }
+        public string? Preview { get; set; }
+        public DateTime? Time { get; set; }
+        public int Unread { get; set; }
+    }
+}

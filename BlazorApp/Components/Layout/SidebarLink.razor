@@ -1,0 +1,11 @@
+<NavLink href="@Href" class="sidebar-link" Match="Match" ActiveClass="active">
+    <i class="bi @Icon"></i>
+    <span>@Text</span>
+</NavLink>
+
+@code {
+    [Parameter] public string Href { get; set; } = "/";
+    [Parameter] public string Icon { get; set; } = "bi-circle";
+    [Parameter] public string Text { get; set; } = string.Empty;
+    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.Prefix;
+}

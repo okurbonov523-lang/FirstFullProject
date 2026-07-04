@@ -1,0 +1,71 @@
+@using Application.DTOs.StudentDto
+
+<div class="glass-card hoverable p-3 h-100 fade-in student-card">
+    <div class="d-flex align-items-center gap-3">
+        @if (!string.IsNullOrWhiteSpace(Student.ProfilePictureUrl))
+        {
+            <img src="@Student.ProfilePictureUrl" class="avatar" style="width:52px;height:52px;" alt="" />
+        }
+        else
+        {
+            <span class="avatar" style="width:52px;height:52px;font-size:1rem;">@Initials</span>
+        }
+        <div class="min-w-0 flex-grow-1">
+            <div class="fw-semibold text-truncate">@Student.FullName</div>
+            <div class="text-muted-soft small text-truncate">@Student.Email</div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Student.Bio))
+    {
+        <p class="text-secondary-soft small mt-2 mb-0 student-bio">@Student.Bio</p>
+    }
+
+    <div class="d-flex align-items-center justify-content-between mt-3">
+        <div class="d-flex gap-1">
+            <span class="badge-soft badge-primary"><i class="bi bi-mortarboard"></i> Студент</span>
+            @if (!Student.IsActive)
+            {
+                <span class="badge-soft badge-danger"><i class="bi bi-lock-fill"></i> Заблокирован</span>
+            }
+        </div>
+        @if (Student.DateOfBirth.HasValue)
+        {
+            <span class="text-muted-soft small">@Student.DateOfBirth.Value.ToString("dd.MM.yyyy")</span>
+        }
+    </div>
+
+    @if (ShowActions)
+    {
+        <div class="d-flex gap-1 mt-3 pt-2 student-card-actions">
+            <button class="btn-icon btn-sm-soft flex-grow-1" title="Редактировать" @onclick="() => OnEdit.InvokeAsync(Student)">
+                <i class="bi bi-pencil"></i>
+            </button>
+            <button class="btn-icon btn-sm-soft flex-grow-1" title="@(Student.IsActive ? "Заблокировать" : "Разблокировать")" @onclick="() => OnToggleActive.InvokeAsync(Student)">
+                <i class="bi @(Student.IsActive ? "bi-lock" : "bi-unlock")"></i>
+            </button>
+            <button class="btn-icon btn-sm-soft danger flex-grow-1" title="Удалить" @onclick="() => OnDelete.InvokeAsync(Student)">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public GetStudentDto Student { get; set; } = default!;
+    [Parameter] public bool ShowActions { get; set; }
+    [Parameter] public EventCallback<GetStudentDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<GetStudentDto> OnDelete { get; set; }
+    [Parameter] public EventCallback<GetStudentDto> OnToggleActive { get; set; }
+
+    private string Initials
+    {
+        get
+        {
+            var name = Student.FullName;
+            if (string.IsNullOrWhiteSpace(name)) return "?";
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}".ToUpper() : name[0].ToString().ToUpper();
+        }
+    }
+}

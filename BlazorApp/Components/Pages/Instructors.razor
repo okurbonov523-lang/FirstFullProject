@@ -1,0 +1,310 @@
+@page "/instructors"
+@attribute [Authorize(Roles = "Admin")]
+@using Application.DTOs.UserDto
+@using BlazorApp.Services.Api
+@inject UserApiClient UserApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Преподаватели — Course Academy</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Преподаватели</h4>
+        <p class="text-secondary-soft small mb-0">Всего @_totalCount преподавателей на платформе</p>
+    </div>
+    <div class="d-flex gap-2">
+        <input class="form-control" style="width:280px;" placeholder="Поиск по имени или email..." @bind="_filter.SearchTerm" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+        <button class="btn btn-brand text-nowrap" @onclick="OpenCreate">
+            <i class="bi bi-plus-lg me-1"></i> Новый преподаватель
+        </button>
+    </div>
+</div>
+
+<div class="glass-card p-4">
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Имя</th>
+                    <th>Email</th>
+                    <th>Телефон</th>
+                    <th>Дата регистрации</th>
+                    <th>Статус</th>
+                    <th class="text-end">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_loading)
+                {
+                    @for (var i = 0; i < 6; i++)
+                    {
+                        <tr><td colspan="6"><div class="skeleton" style="height:18px;"></div></td></tr>
+                    }
+                }
+                else if (_instructors.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-muted-soft py-4">Преподаватели не найдены</td></tr>
+                }
+                else
+                {
+                    @foreach (var instructor in _instructors)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="avatar" style="width:34px;height:34px;font-size:0.72rem;">@Initials(instructor.FullName)</span>
+                                    <span class="fw-semibold">@instructor.FullName</span>
+                                </div>
+                            </td>
+                            <td class="text-secondary-soft">@instructor.Email</td>
+                            <td class="text-secondary-soft">@(instructor.PhoneNumber ?? "—")</td>
+                            <td class="text-secondary-soft">@instructor.RegisteredAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td>
+                                @if (instructor.IsActive)
+                                {
+                                    <span class="badge-soft badge-success">Активен</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-soft badge-danger">Заблокирован</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <button class="btn-icon btn-sm-soft" title="Редактировать" @onclick="() => OpenEdit(instructor)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <button class="btn-icon btn-sm-soft" title="@(instructor.IsActive ? "Заблокировать" : "Разблокировать")" @onclick="() => ToggleActiveAsync(instructor)">
+                                        <i class="bi @(instructor.IsActive ? "bi-lock" : "bi-unlock")"></i>
+                                    </button>
+                                    <button class="btn-icon btn-sm-soft danger" title="Удалить" @onclick="() => ConfirmDelete(instructor)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <PaginationComponent CurrentPage="_filter.Page" TotalPages="_totalPages" TotalCount="_totalCount" OnPageChanged="ChangePageAsync" />
+</div>
+
+<ModalComponent IsOpen="_showEditor" Title="@(_editingInstructor is null ? "Новый преподаватель" : "Редактировать преподавателя")" OnClose="CloseEditor">
+    <ChildContent>
+        @if (_editingInstructor is null)
+        {
+            <div class="mb-3">
+                <label class="form-label">Полное имя</label>
+                <input class="form-control" @bind="_createForm.FullName" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" @bind="_createForm.Email" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Пароль</label>
+                <input type="password" class="form-control" @bind="_createForm.Password" placeholder="Минимум 6 символов" />
+            </div>
+            <div class="mb-1">
+                <label class="form-label">Телефон</label>
+                <input class="form-control" @bind="_createForm.PhoneNumber" />
+            </div>
+        }
+        else
+        {
+            <div class="mb-3">
+                <label class="form-label">Полное имя</label>
+                <input class="form-control" @bind="_editForm.FullName" />
+            </div>
+            <div class="mb-1">
+                <label class="form-label">Телефон</label>
+                <input class="form-control" @bind="_editForm.PhoneNumber" />
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_formError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_formError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="CloseEditor">Отмена</button>
+        <button class="btn btn-brand" @onclick="SaveAsync">Сохранить</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showDeleteConfirm" Title="Удалить преподавателя?" OnClose="() => _showDeleteConfirm = false">
+    <ChildContent>
+        <p class="text-secondary-soft mb-0">
+            Вы уверены, что хотите удалить преподавателя «@(_deletingInstructor?.FullName)»? Это действие необратимо.
+        </p>
+        @if (!string.IsNullOrEmpty(_deleteError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_deleteError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showDeleteConfirm = false">Отмена</button>
+        <button class="btn btn-brand" style="background:var(--danger); box-shadow:none;" @onclick="DeleteAsync">Удалить</button>
+    </FooterContent>
+</ModalComponent>
+
+@code {
+    private List<GetUserDto> _instructors = [];
+    private readonly UserFilterDto _filter = new() { Page = 1, PageSize = 10, Role = "Instructor" };
+    private int _totalPages = 1;
+    private int _totalCount;
+    private bool _loading = true;
+
+    private bool _showEditor;
+    private GetUserDto? _editingInstructor;
+    private CreateUserDto _createForm = new() { Role = "Instructor" };
+    private UpdateInstructorFormModel _editForm = new();
+    private string? _formError;
+
+    private bool _showDeleteConfirm;
+    private GetUserDto? _deletingInstructor;
+    private string? _deleteError;
+
+    protected override void OnInitialized() => PageTitle.Set("Преподаватели");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        var result = await UserApi.GetFilteredAsync(_filter);
+        _instructors = result.Items.ToList();
+        _totalPages = result.TotalPages;
+        _totalCount = result.TotalCount;
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task OnSearchKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        _filter.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int page)
+    {
+        _filter.Page = page;
+        await LoadAsync();
+    }
+
+    private void OpenCreate()
+    {
+        _editingInstructor = null;
+        _createForm = new CreateUserDto { Role = "Instructor" };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void OpenEdit(GetUserDto instructor)
+    {
+        _editingInstructor = instructor;
+        _editForm = new UpdateInstructorFormModel { FullName = instructor.FullName, PhoneNumber = instructor.PhoneNumber };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        if (_editingInstructor is null)
+        {
+            if (string.IsNullOrWhiteSpace(_createForm.FullName) || string.IsNullOrWhiteSpace(_createForm.Email))
+            {
+                _formError = "Заполните имя и email.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_createForm.Password) || _createForm.Password.Length < 6)
+            {
+                _formError = "Пароль должен быть не короче 6 символов.";
+                return;
+            }
+
+            var result = await UserApi.CreateAsync(_createForm);
+            if (!result.IsSuccess)
+            {
+                _formError = result.Error ?? "Не удалось создать преподавателя.";
+                return;
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(_editForm.FullName))
+            {
+                _formError = "Введите имя.";
+                return;
+            }
+
+            var result = await UserApi.UpdateAsync(_editingInstructor.Id, new UpdateUserDto
+            {
+                FullName = _editForm.FullName,
+                PhoneNumber = _editForm.PhoneNumber,
+                IsActive = _editingInstructor.IsActive
+            });
+            if (!result.IsSuccess)
+            {
+                _formError = result.Error ?? "Не удалось обновить преподавателя.";
+                return;
+            }
+        }
+
+        _showEditor = false;
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(GetUserDto instructor)
+    {
+        await UserApi.UpdateAsync(instructor.Id, new UpdateUserDto
+        {
+            FullName = instructor.FullName,
+            PhoneNumber = instructor.PhoneNumber,
+            IsActive = !instructor.IsActive
+        });
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(GetUserDto instructor)
+    {
+        _deletingInstructor = instructor;
+        _deleteError = null;
+        _showDeleteConfirm = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deletingInstructor is null) return;
+
+        var result = await UserApi.DeleteAsync(_deletingInstructor.Id);
+        if (!result.IsSuccess)
+        {
+            _deleteError = result.Error ?? "Не удалось удалить преподавателя.";
+            return;
+        }
+
+        _showDeleteConfirm = false;
+        await LoadAsync();
+    }
+
+    private static string Initials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}".ToUpper() : name[0].ToString().ToUpper();
+    }
+
+    private class UpdateInstructorFormModel
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
+    }
+}

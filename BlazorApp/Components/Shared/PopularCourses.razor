@@ -1,0 +1,61 @@
+@using Application.DTOs.Dashboard
+
+<div class="glass-card p-4 h-100 fade-in">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="mb-0 fw-bold">Популярные курсы</h6>
+        <a href="/courses" class="small">Все курсы <i class="bi bi-arrow-right"></i></a>
+    </div>
+
+    <div class="popular-list">
+        @if (IsLoading)
+        {
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="skeleton mb-2" style="height:64px;"></div>
+            }
+        }
+        else if (Courses.Count == 0)
+        {
+            <div class="text-center text-muted-soft small py-4">Нет данных</div>
+        }
+        else
+        {
+            @foreach (var course in Courses)
+            {
+                <div class="popular-item">
+                    <div class="popular-thumb">
+                        @if (!string.IsNullOrWhiteSpace(course.ThumbnailPath))
+                        {
+                            <img src="@course.ThumbnailPath" alt="" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-mortarboard-fill"></i>
+                        }
+                    </div>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-semibold small text-truncate">@course.Title</div>
+                        <div class="text-muted-soft" style="font-size:0.72rem;">@course.InstructorName</div>
+                        <div class="d-flex align-items-center gap-2 mt-1">
+                            <span class="d-inline-flex align-items-center gap-1 small">
+                                <i class="bi bi-star-fill" style="color:var(--warning); font-size:0.7rem;"></i>
+                                @course.AverageRating.ToString("0.0")
+                            </span>
+                            <span class="text-muted-soft small">·</span>
+                            <span class="text-muted-soft small">@course.EnrollmentCount студ.</span>
+                        </div>
+                        <div class="progress-track mt-2" style="height:5px;">
+                            <div class="progress-fill" style="width:@(course.CompletionRate)%;"></div>
+                        </div>
+                    </div>
+                    <div class="popular-price">$@course.Price.ToString("0.##")</div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<TopCourseDto> Courses { get; set; } = [];
+    [Parameter] public bool IsLoading { get; set; }
+}

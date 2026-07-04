@@ -1,0 +1,217 @@
+@page "/settings"
+@page "/profile"
+@attribute [Authorize]
+@using Application.DTOs.MeDto
+@using Application.DTOs.PasswordsDto
+@using BlazorApp.Services.Api
+@using Microsoft.AspNetCore.Components.Forms
+@inject MeApiClient MeApi
+@inject AuthApiClient AuthApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Настройки — Course Academy</PageTitle>
+
+<div class="mb-3">
+    <h4 class="fw-bold mb-0">Настройки</h4>
+    <p class="text-secondary-soft small mb-0">Личный кабинет</p>
+</div>
+
+@if (_loading)
+{
+    <div class="skeleton" style="height:320px;"></div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12 col-lg-4">
+            <div class="glass-card p-4 text-center">
+                @if (!string.IsNullOrWhiteSpace(_me?.AvatarUrl))
+                {
+                    <img src="@_me.AvatarUrl" class="avatar mx-auto mb-3" style="width:96px;height:96px;" alt="" />
+                }
+                else
+                {
+                    <span class="avatar mx-auto mb-3" style="width:96px;height:96px;font-size:1.8rem;">@Initials</span>
+                }
+                <div class="fw-bold">@_me?.FullName</div>
+                <div class="text-muted-soft small mb-3">@_me?.Role</div>
+
+                <InputFile OnChange="UploadAvatarAsync" class="d-none" id="avatarInput" accept="image/*" />
+                <label for="avatarInput" class="btn btn-ghost btn-sm-soft w-100">
+                    <i class="bi bi-camera me-1"></i> Изменить фото
+                </label>
+                @if (_avatarUploading)
+                {
+                    <div class="small text-muted-soft mt-2"><span class="spinner-border spinner-border-sm me-1"></span>Загрузка...</div>
+                }
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-8">
+            <div class="glass-card p-4">
+                <h6 class="fw-bold mb-3">Профиль</h6>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Полное имя</label>
+                        <input class="form-control" @bind="_form.FullName" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Телефон</label>
+                        <input class="form-control" @bind="_form.PhoneNumber" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Email</label>
+                        <input class="form-control" value="@_me?.Email" disabled />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Роль</label>
+                        <input class="form-control" value="@_me?.Role" disabled />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_message))
+                {
+                    <div class="login-error mt-3" style="background:var(--success-soft); color:#86EFAC;">
+                        <i class="bi bi-check-circle-fill"></i> @_message
+                    </div>
+                }
+
+                <button class="btn btn-brand mt-3" @onclick="SaveAsync">
+                    <i class="bi bi-check-lg me-1"></i> Сохранить изменения
+                </button>
+            </div>
+
+            <div class="glass-card p-4 mt-3">
+                <h6 class="fw-bold mb-3">Смена пароля</h6>
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label">Текущий пароль</label>
+                        <input type="password" class="form-control" @bind="_passwordForm.OldPassword" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label">Новый пароль</label>
+                        <input type="password" class="form-control" @bind="_passwordForm.NewPassword" placeholder="Минимум 6 символов" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label">Повторите новый пароль</label>
+                        <input type="password" class="form-control" @bind="_confirmPassword" />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_passwordError))
+                {
+                    <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_passwordError</div>
+                }
+                @if (!string.IsNullOrEmpty(_passwordMessage))
+                {
+                    <div class="login-error mt-3" style="background:var(--success-soft); color:#86EFAC;">
+                        <i class="bi bi-check-circle-fill"></i> @_passwordMessage
+                    </div>
+                }
+
+                <button class="btn btn-brand mt-3" @onclick="ChangePasswordAsync">
+                    <i class="bi bi-shield-lock me-1"></i> Изменить пароль
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private GetMeDto? _me;
+    private UpdateMeDto _form = new();
+    private bool _loading = true;
+    private bool _avatarUploading;
+    private string? _message;
+
+    private ChangePasswordDto _passwordForm = new();
+    private string _confirmPassword = string.Empty;
+    private string? _passwordError;
+    private string? _passwordMessage;
+
+    protected override void OnInitialized() => PageTitle.Set("Настройки");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await MeApi.GetMeAsync();
+        if (result is { IsSuccess: true, Data: not null })
+        {
+            _me = result.Data;
+            _form = new UpdateMeDto
+            {
+                FullName = _me.FullName,
+                PhoneNumber = _me.PhoneNumber,
+                Bio = _me.Bio,
+                DateOfBirth = _me.DateOfBirth,
+                Specialization = _me.Specialization
+            };
+        }
+        _loading = false;
+    }
+
+    private string Initials
+    {
+        get
+        {
+            var name = _me?.FullName;
+            if (string.IsNullOrWhiteSpace(name)) return "A";
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}".ToUpper() : name[0].ToString().ToUpper();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var result = await MeApi.UpdateMeAsync(_form);
+        _message = result.IsSuccess ? "Профиль обновлён." : result.Error;
+
+        if (result.IsSuccess && _me != null)
+            _me.FullName = _form.FullName;
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _passwordError = null;
+        _passwordMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_passwordForm.OldPassword))
+        {
+            _passwordError = "Введите текущий пароль.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_passwordForm.NewPassword) || _passwordForm.NewPassword.Length < 6)
+        {
+            _passwordError = "Новый пароль должен быть не короче 6 символов.";
+            return;
+        }
+        if (_passwordForm.NewPassword != _confirmPassword)
+        {
+            _passwordError = "Пароли не совпадают.";
+            return;
+        }
+
+        var result = await AuthApi.ChangePasswordAsync(_passwordForm);
+        if (!result.IsSuccess)
+        {
+            _passwordError = result.Error ?? "Не удалось изменить пароль.";
+            return;
+        }
+
+        _passwordMessage = "Пароль успешно изменён.";
+        _passwordForm = new ChangePasswordDto();
+        _confirmPassword = string.Empty;
+    }
+
+    private async Task UploadAvatarAsync(InputFileChangeEventArgs e)
+    {
+        _avatarUploading = true;
+        StateHasChanged();
+
+        var url = await MeApi.UploadAvatarAsync(e.File);
+        if (url != null && _me != null)
+            _me.AvatarUrl = url;
+
+        _avatarUploading = false;
+        StateHasChanged();
+    }
+}

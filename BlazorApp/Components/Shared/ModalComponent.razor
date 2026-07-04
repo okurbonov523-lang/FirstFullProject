@@ -1,0 +1,32 @@
+@if (IsOpen)
+{
+    <div class="modal-backdrop-custom fade-in" @onclick="CloseAsync">
+        <div class="modal-panel glass-card" @onclick:stopPropagation="true">
+            <div class="modal-panel-header">
+                <h5 class="mb-0 fw-bold">@Title</h5>
+                <button class="btn-icon" @onclick="CloseAsync" aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="modal-panel-body">
+                @ChildContent
+            </div>
+            @if (FooterContent != null)
+            {
+                <div class="modal-panel-footer">
+                    @FooterContent
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private async Task CloseAsync() => await OnClose.InvokeAsync();
+}

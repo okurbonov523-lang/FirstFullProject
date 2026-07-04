@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="Application/Application.csproj" />
+  <Project Path="BlazorApp/BlazorApp.csproj" />
+  <Project Path="Domain/Domain.csproj" />
+  <Project Path="Infrastructure/Infrastructure.csproj" />
+  <Project Path="MvcApp/MvcApp.csproj" />
+  <Project Path="RazorApp/RazorApp.csproj" />
+  <Project Path="WebApi/WebApi.csproj" />
+</Solution>

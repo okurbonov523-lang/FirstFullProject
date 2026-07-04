@@ -1,0 +1,66 @@
+@if (TotalPages > 1)
+{
+    <div class="pagination-bar">
+        <span class="text-muted-soft small">
+            Стр. @CurrentPage из @TotalPages · всего @TotalCount
+        </span>
+        <div class="pagination-controls">
+            <button class="btn-icon btn-sm-soft" disabled="@(CurrentPage <= 1)" @onclick="() => GoTo(CurrentPage - 1)">
+                <i class="bi bi-chevron-left"></i>
+            </button>
+
+            @foreach (var page in VisiblePages())
+            {
+                if (page == -1)
+                {
+                    <span class="pagination-ellipsis">…</span>
+                }
+                else
+                {
+                    <button class="pagination-page @(page == CurrentPage ? "active" : "")" @onclick="() => GoTo(page)">
+                        @(page)
+                    </button>
+                }
+            }
+
+            <button class="btn-icon btn-sm-soft" disabled="@(CurrentPage >= TotalPages)" @onclick="() => GoTo(CurrentPage + 1)">
+                <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int CurrentPage { get; set; } = 1;
+    [Parameter] public int TotalPages { get; set; } = 1;
+    [Parameter] public int TotalCount { get; set; }
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private async Task GoTo(int page)
+    {
+        if (page < 1 || page > TotalPages || page == CurrentPage) return;
+        await OnPageChanged.InvokeAsync(page);
+    }
+
+    private IEnumerable<int> VisiblePages()
+    {
+        const int window = 1;
+        var pages = new List<int>();
+
+        for (var i = 1; i <= TotalPages; i++)
+        {
+            if (i == 1 || i == TotalPages || Math.Abs(i - CurrentPage) <= window)
+                pages.Add(i);
+        }
+
+        var result = new List<int>();
+        var prev = 0;
+        foreach (var p in pages)
+        {
+            if (prev != 0 && p - prev > 1) result.Add(-1);
+            result.Add(p);
+            prev = p;
+        }
+        return result;
+    }
+}

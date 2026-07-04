@@ -1,0 +1,111 @@
+@page "/videos"
+@attribute [Authorize(Roles = "Admin,Instructor")]
+@using Application.DTOs.CourseDto
+@using Application.DTOs.LessonDto
+@using BlazorApp.Services.Api
+@inject CourseApiClient CourseApi
+@inject LessonApiClient LessonApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Видео — Course Academy</PageTitle>
+
+<div class="mb-3">
+    <h4 class="fw-bold mb-0">Видеоматериалы</h4>
+    <p class="text-secondary-soft small mb-0">Видеоуроки выбранного курса</p>
+</div>
+
+<div class="glass-card p-3 mb-3" style="max-width:420px;">
+    <label class="form-label">Курс</label>
+    <select class="form-select" @bind="_selectedCourseId" @bind:after="LoadAsync">
+        <option value="0">— Выберите курс —</option>
+        @foreach (var c in _courses)
+        {
+            <option value="@c.Id">@c.Title</option>
+        }
+    </select>
+</div>
+
+@if (_selectedCourseId == 0)
+{
+    <div class="glass-card p-5 text-center text-muted-soft">Выберите курс из списка выше</div>
+}
+else if (_loading)
+{
+    <div class="row g-3">
+        @for (var i = 0; i < 4; i++)
+        {
+            <div class="col-12 col-sm-6 col-lg-3"><div class="skeleton" style="height:140px;"></div></div>
+        }
+    </div>
+}
+else if (_videoLessons.Count == 0)
+{
+    <div class="glass-card p-5 text-center text-muted-soft">У этого курса нет видеоуроков</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var lesson in _videoLessons.OrderBy(l => l.Order))
+        {
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="glass-card hoverable p-3 h-100" style="cursor:pointer;" @onclick="() => Play(lesson)">
+                    <div class="video-thumb mb-2">
+                        <i class="bi bi-play-circle-fill"></i>
+                    </div>
+                    <div class="fw-semibold small text-truncate">@lesson.Title</div>
+                    <div class="text-muted-soft small">@lesson.DurationMinutes мин</div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<VideoPlayerModal IsOpen="_playingLesson is not null" Title="@(_playingLesson?.Title ?? "Видео")"
+                  VideoUrl="@_playingLesson?.VideoUrl" OnClose="() => _playingLesson = null" />
+
+<style>
+    .video-thumb {
+        height: 100px;
+        border-radius: 12px;
+        background: var(--gradient-cyan);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-size: 2rem;
+    }
+</style>
+
+@code {
+    private List<GetCourseDto> _courses = [];
+    private List<GetLessonDto> _videoLessons = [];
+    private int _selectedCourseId;
+    private bool _loading;
+    private GetLessonDto? _playingLesson;
+
+    protected override void OnInitialized() => PageTitle.Set("Видео");
+
+    private void Play(GetLessonDto lesson) => _playingLesson = lesson;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await CourseApi.GetFilteredAsync(new CourseFilterDto { PageSize = 100 });
+        _courses = result.Items.ToList();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_selectedCourseId == 0)
+        {
+            _videoLessons = [];
+            return;
+        }
+
+        _loading = true;
+        StateHasChanged();
+        var result = await LessonApi.GetByCourseAsync(_selectedCourseId);
+        _videoLessons = result.Items.Where(l => !string.IsNullOrWhiteSpace(l.VideoUrl)).ToList();
+        _loading = false;
+        StateHasChanged();
+    }
+}

@@ -1,0 +1,79 @@
+@inject NavigationManager Nav
+
+<aside class="sidebar">
+    <div class="sidebar-brand">
+        <div class="brand-mark">
+            <i class="bi bi-mortarboard-fill"></i>
+        </div>
+        <div class="brand-text">
+            <div class="brand-title">Course Academy</div>
+            <div class="brand-sub">@PanelLabel</div>
+        </div>
+    </div>
+
+    <nav class="sidebar-nav">
+        @if (IsAdmin)
+        {
+            <SidebarLink Href="/" Icon="bi-house-door-fill" Text="Dashboard" Match="NavLinkMatch.All" />
+        }
+        @if (IsAdmin || IsInstructor)
+        {
+            <SidebarLink Href="/courses" Icon="bi-journal-bookmark-fill" Text="Курсы" />
+        }
+        @if (IsAdmin)
+        {
+            <SidebarLink Href="/students" Icon="bi-mortarboard" Text="Студенты" />
+            <SidebarLink Href="/instructors" Icon="bi-person-workspace" Text="Преподаватели" />
+            <SidebarLink Href="/categories" Icon="bi-tags-fill" Text="Категории" />
+        }
+        @if (IsAdmin || IsInstructor)
+        {
+            <SidebarLink Href="/lessons" Icon="bi-journal-text" Text="Уроки" />
+            <SidebarLink Href="/videos" Icon="bi-camera-reels-fill" Text="Видео" />
+        }
+        @if (IsStudent)
+        {
+            <SidebarLink Href="/my-courses" Icon="bi-journal-bookmark-fill" Text="Мои курсы" />
+        }
+        @if (IsAdmin)
+        {
+            <SidebarLink Href="/purchases" Icon="bi-credit-card-fill" Text="Покупки" />
+            <SidebarLink Href="/analytics" Icon="bi-bar-chart-line-fill" Text="Аналитика" />
+            <SidebarLink Href="/reviews" Icon="bi-chat-square-heart-fill" Text="Отзывы" />
+        }
+        
+        @* ===== НОВЫЙ ПУНКТ «ЧАТЫ» (ДОБАВЛЕН ДЛЯ ВСЕХ) ===== *@
+        @if (IsStudent || IsInstructor || IsAdmin)
+        {
+            <SidebarLink Href="/chats" Icon="bi-chat-dots-fill" Text="Чаты" />
+        }
+        @* ===================================================== *@
+
+        <SidebarLink Href="/notifications" Icon="bi-bell-fill" Text="Уведомления" />
+
+        <div class="sidebar-divider"></div>
+
+        <SidebarLink Href="/profile" Icon="bi-person-badge-fill" Text="Профиль" />
+        <form method="post" action="/account/logout">
+            <button type="submit" class="sidebar-link logout-link">
+                <i class="bi bi-box-arrow-right"></i>
+                <span>Выход</span>
+            </button>
+        </form>
+    </nav>
+</aside>
+
+@code {
+    [Parameter] public string? Role { get; set; }
+
+    private bool IsAdmin => Role == "Admin";
+    private bool IsInstructor => Role == "Instructor";
+    private bool IsStudent => Role == "Student";
+
+    private string PanelLabel => Role switch
+    {
+        "Instructor" => "Instructor Panel",
+        "Student" => "Student Panel",
+        _ => "Admin Panel"
+    };
+}

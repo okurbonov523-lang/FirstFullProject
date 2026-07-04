@@ -1,0 +1,290 @@
+@page "/students"
+@attribute [Authorize(Roles = "Admin")]
+@using Application.DTOs.StudentDto
+@using Application.DTOs.UserDto
+@using BlazorApp.Services.Api
+@inject StudentApiClient StudentApi
+@inject UserApiClient UserApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Студенты — Course Academy</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Студенты</h4>
+        <p class="text-secondary-soft small mb-0">Всего @_totalCount студентов на платформе</p>
+    </div>
+    <div class="d-flex gap-2">
+        <input class="form-control" style="width:280px;" placeholder="Поиск по имени или email..." @bind="_filter.SearchTerm" @bind:event="oninput" @onkeydown="OnSearchKeyDown" />
+        <button class="btn btn-brand text-nowrap" @onclick="OpenCreate">
+            <i class="bi bi-plus-lg me-1"></i> Новый студент
+        </button>
+    </div>
+</div>
+
+<div class="row g-3">
+    @if (_loading)
+    {
+        @for (var i = 0; i < 8; i++)
+        {
+            <div class="col-12 col-sm-6 col-lg-3"><div class="skeleton" style="height:150px;"></div></div>
+        }
+    }
+    else if (_students.Count == 0)
+    {
+        <div class="col-12">
+            <div class="glass-card p-5 text-center text-muted-soft">Студенты не найдены</div>
+        </div>
+    }
+    else
+    {
+        @foreach (var student in _students)
+        {
+            <div class="col-12 col-sm-6 col-lg-3">
+                <StudentCard Student="student" ShowActions="true" OnEdit="OpenEdit" OnDelete="ConfirmDelete" OnToggleActive="ToggleActiveAsync" />
+            </div>
+        }
+    }
+</div>
+
+<div class="glass-card p-3 mt-3">
+    <PaginationComponent CurrentPage="_filter.Page" TotalPages="_totalPages" TotalCount="_totalCount" OnPageChanged="ChangePageAsync" />
+</div>
+
+<ModalComponent IsOpen="_showEditor" Title="@(_editingStudent is null ? "Новый студент" : "Редактировать студента")" OnClose="CloseEditor">
+    <ChildContent>
+        @if (_editingStudent is null)
+        {
+            <div class="mb-3">
+                <label class="form-label">Полное имя</label>
+                <input class="form-control" @bind="_createForm.FullName" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" @bind="_createForm.Email" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Пароль</label>
+                <input type="password" class="form-control" @bind="_createForm.Password" placeholder="Минимум 6 символов" />
+            </div>
+            <div class="mb-1">
+                <label class="form-label">Телефон</label>
+                <input class="form-control" @bind="_createForm.PhoneNumber" />
+            </div>
+        }
+        else
+        {
+            <div class="mb-3">
+                <label class="form-label">Полное имя</label>
+                <input class="form-control" @bind="_editForm.FullName" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Телефон</label>
+                <input class="form-control" @bind="_editForm.PhoneNumber" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">О себе</label>
+                <textarea class="form-control" rows="2" @bind="_editForm.Bio"></textarea>
+            </div>
+            <div class="mb-1">
+                <label class="form-label">Дата рождения</label>
+                <input type="date" class="form-control" @bind="_editForm.DateOfBirth" />
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_formError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_formError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="CloseEditor">Отмена</button>
+        <button class="btn btn-brand" @onclick="SaveAsync">Сохранить</button>
+    </FooterContent>
+</ModalComponent>
+
+<ModalComponent IsOpen="_showDeleteConfirm" Title="Удалить студента?" OnClose="() => _showDeleteConfirm = false">
+    <ChildContent>
+        <p class="text-secondary-soft mb-0">
+            Вы уверены, что хотите удалить студента «@(_deletingStudent?.FullName)»? Это действие необратимо.
+        </p>
+        @if (!string.IsNullOrEmpty(_deleteError))
+        {
+            <div class="login-error mt-3"><i class="bi bi-exclamation-circle-fill"></i> @_deleteError</div>
+        }
+    </ChildContent>
+    <FooterContent>
+        <button class="btn btn-ghost" @onclick="() => _showDeleteConfirm = false">Отмена</button>
+        <button class="btn btn-brand" style="background:var(--danger); box-shadow:none;" @onclick="DeleteAsync">Удалить</button>
+    </FooterContent>
+</ModalComponent>
+
+@code {
+    private List<GetStudentDto> _students = [];
+    private readonly StudentFilterDto _filter = new() { Page = 1, PageSize = 12 };
+    private int _totalPages = 1;
+    private int _totalCount;
+    private bool _loading = true;
+
+    private bool _showEditor;
+    private GetStudentDto? _editingStudent;
+    private CreateUserDto _createForm = new() { Role = "Student" };
+    private UpdateStudentFormModel _editForm = new();
+    private string? _formError;
+
+    private bool _showDeleteConfirm;
+    private GetStudentDto? _deletingStudent;
+    private string? _deleteError;
+
+    protected override void OnInitialized() => PageTitle.Set("Студенты");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        var result = await StudentApi.GetFilteredAsync(_filter);
+        _students = result.Items.ToList();
+        _totalPages = result.TotalPages;
+        _totalCount = result.TotalCount;
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task OnSearchKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        _filter.Page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int page)
+    {
+        _filter.Page = page;
+        await LoadAsync();
+    }
+
+    private void OpenCreate()
+    {
+        _editingStudent = null;
+        _createForm = new CreateUserDto { Role = "Student" };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void OpenEdit(GetStudentDto student)
+    {
+        _editingStudent = student;
+        _editForm = new UpdateStudentFormModel
+        {
+            FullName = student.FullName,
+            PhoneNumber = student.PhoneNumber,
+            Bio = student.Bio,
+            DateOfBirth = student.DateOfBirth
+        };
+        _formError = null;
+        _showEditor = true;
+    }
+
+    private void CloseEditor() => _showEditor = false;
+
+    private async Task SaveAsync()
+    {
+        if (_editingStudent is null)
+        {
+            if (string.IsNullOrWhiteSpace(_createForm.FullName) || string.IsNullOrWhiteSpace(_createForm.Email))
+            {
+                _formError = "Заполните имя и email.";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_createForm.Password) || _createForm.Password.Length < 6)
+            {
+                _formError = "Пароль должен быть не короче 6 символов.";
+                return;
+            }
+
+            var result = await UserApi.CreateAsync(_createForm);
+            if (!result.IsSuccess)
+            {
+                _formError = result.Error ?? "Не удалось создать студента.";
+                return;
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(_editForm.FullName))
+            {
+                _formError = "Введите имя.";
+                return;
+            }
+
+            var nameResult = await UserApi.UpdateAsync(_editingStudent.UserId, new UpdateUserDto
+            {
+                FullName = _editForm.FullName,
+                PhoneNumber = _editForm.PhoneNumber,
+                IsActive = _editingStudent.IsActive
+            });
+            if (!nameResult.IsSuccess)
+            {
+                _formError = nameResult.Error ?? "Не удалось обновить студента.";
+                return;
+            }
+
+            var profileResult = await StudentApi.UpdateAsync(_editingStudent.Id, new UpdateStudentDto
+            {
+                Bio = _editForm.Bio,
+                DateOfBirth = _editForm.DateOfBirth
+            });
+            if (!profileResult.IsSuccess)
+            {
+                _formError = profileResult.Error ?? "Не удалось обновить профиль студента.";
+                return;
+            }
+        }
+
+        _showEditor = false;
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(GetStudentDto student)
+    {
+        await UserApi.UpdateAsync(student.UserId, new UpdateUserDto
+        {
+            FullName = student.FullName,
+            PhoneNumber = student.PhoneNumber,
+            IsActive = !student.IsActive
+        });
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(GetStudentDto student)
+    {
+        _deletingStudent = student;
+        _deleteError = null;
+        _showDeleteConfirm = true;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deletingStudent is null) return;
+
+        var result = await StudentApi.DeleteAsync(_deletingStudent.Id);
+        if (!result.IsSuccess)
+        {
+            _deleteError = result.Error ?? "Не удалось удалить студента.";
+            return;
+        }
+
+        _showDeleteConfirm = false;
+        await LoadAsync();
+    }
+
+    private class UpdateStudentFormModel
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
+        public string? Bio { get; set; }
+        public DateTime? DateOfBirth { get; set; }
+    }
+}

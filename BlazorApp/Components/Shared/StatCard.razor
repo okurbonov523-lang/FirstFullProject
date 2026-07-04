@@ -1,0 +1,40 @@
+<div class="glass-card hoverable p-4 h-100 fade-in stat-card">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div class="stat-icon" style="background:@IconBackground;">
+            <i class="bi @IconClass"></i>
+        </div>
+        @if (GrowthPercent.HasValue)
+        {
+            var isUp = GrowthPercent.Value >= 0;
+            <span class="badge-soft @(isUp ? "badge-success" : "badge-danger")">
+                <i class="bi @(isUp ? "bi-arrow-up-right" : "bi-arrow-down-right")"></i>
+                @(Math.Abs(GrowthPercent.Value).ToString("0.#"))%
+            </span>
+        }
+    </div>
+
+    @if (IsLoading)
+    {
+        <div class="skeleton mb-2" style="height:28px; width:70%;"></div>
+        <div class="skeleton" style="height:14px; width:50%;"></div>
+    }
+    else
+    {
+        <div class="stat-value">@Value</div>
+        <div class="text-secondary-soft small mt-1">@Label</div>
+        @if (!string.IsNullOrWhiteSpace(FootNote))
+        {
+            <div class="text-muted-soft small mt-2">@FootNote</div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = string.Empty;
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public string? FootNote { get; set; }
+    [Parameter] public string IconClass { get; set; } = "bi-graph-up";
+    [Parameter] public string IconBackground { get; set; } = "var(--gradient-primary)";
+    [Parameter] public double? GrowthPercent { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+}

@@ -1,0 +1,46 @@
+@using Application.DTOs.ReviewDto
+
+<div class="glass-card hoverable p-3 review-card fade-in">
+    <div class="d-flex align-items-start gap-3">
+        <span class="avatar" style="width:40px;height:40px;font-size:0.8rem;">@Initials</span>
+        <div class="flex-grow-1 min-w-0">
+            <div class="d-flex align-items-center justify-content-between">
+                <span class="fw-semibold small">@Review.StudentName</span>
+                <span class="stars">
+                    @for (var i = 1; i <= 5; i++)
+                    {
+                        <i class="bi @(i <= Review.Rating ? "bi-star-fill" : "bi-star")"></i>
+                    }
+                </span>
+            </div>
+            <div class="text-muted-soft small mb-1">@Review.CourseTitle</div>
+            <p class="review-comment mb-1">@Review.Comment</p>
+            <div class="d-flex align-items-center justify-content-between mt-1">
+                <span class="text-muted-soft" style="font-size:0.72rem;">@Review.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                @if (ShowActions)
+                {
+                    <button class="btn-icon btn-sm-soft danger" title="Удалить" @onclick="() => OnDelete.InvokeAsync(Review)">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public GetReviewDto Review { get; set; } = default!;
+    [Parameter] public bool ShowActions { get; set; }
+    [Parameter] public EventCallback<GetReviewDto> OnDelete { get; set; }
+
+    private string Initials
+    {
+        get
+        {
+            var name = Review.StudentName;
+            if (string.IsNullOrWhiteSpace(name)) return "?";
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}".ToUpper() : name[0].ToString().ToUpper();
+        }
+    }
+}

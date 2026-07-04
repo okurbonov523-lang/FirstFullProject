@@ -1,0 +1,16 @@
+.stars {
+    color: var(--warning);
+    font-size: 0.72rem;
+    display: flex;
+    gap: 1px;
+    flex-shrink: 0;
+}
+.stars i.bi-star {
+    color: var(--border);
+}
+
+.review-comment {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}

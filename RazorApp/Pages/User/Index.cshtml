@@ -1,0 +1,664 @@
+﻿@page "/users"
+@model RazorApp.Pages.User.Index
+@using Application.DTOs.UserDto
+
+@{
+    ViewData["Title"] = "Users";
+}
+
+<style>
+    :root {
+        --bg-base:       #0f1117;
+        --bg-card:       #1a1d27;
+        --bg-card-alt:   #222535;
+        --bg-header:     #1e2235;
+        --border:        #2e3148;
+        --accent:        #6366f1;
+        --accent-hover:  #4f52d9;
+        --accent-glow:   rgba(99,102,241,0.18);
+        --text-primary:  #e8eaf6;
+        --text-muted:    #6b7280;
+        --text-label:    #9ca3af;
+        --danger:        #ef4444;
+        --success:       #22c55e;
+        --warning:       #f59e0b;
+        --info:          #38bdf8;
+        --radius-sm:     6px;
+        --radius-md:     10px;
+        --radius-lg:     14px;
+    }
+
+    body {
+        background: var(--bg-base);
+        color: var(--text-primary);
+    }
+
+    /* ── Page wrapper ── */
+    .um-wrap { padding: 28px 32px; }
+
+    /* ── Page header ── */
+    .um-page-title {
+        font-size: 1.65rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        letter-spacing: -.4px;
+        margin: 0;
+    }
+    .um-page-sub {
+        font-size: .85rem;
+        color: var(--text-muted);
+        margin: 2px 0 0;
+    }
+
+    /* ── Add button ── */
+    .btn-accent {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: var(--radius-md);
+        padding: 10px 22px;
+        font-weight: 600;
+        font-size: .9rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        transition: background .18s, box-shadow .18s;
+    }
+    .btn-accent:hover {
+        background: var(--accent-hover);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    /* ── Card ── */
+    .um-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        margin-top: 24px;
+    }
+    .um-card-head {
+        background: var(--bg-header);
+        border-bottom: 1px solid var(--border);
+        padding: 16px 24px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .um-card-head .head-title {
+        font-weight: 700;
+        font-size: 1rem;
+        color: var(--text-primary);
+        flex: 1;
+    }
+    .um-card-head .head-title i { color: var(--accent); margin-right: 6px; }
+    .count-badge {
+        background: var(--accent-glow);
+        color: var(--accent);
+        border: 1px solid var(--accent);
+        border-radius: 999px;
+        font-size: .75rem;
+        font-weight: 700;
+        padding: 3px 12px;
+    }
+
+    /* ── Table ── */
+    .um-table { width: 100%; border-collapse: collapse; }
+    .um-table thead tr {
+        background: var(--bg-card-alt);
+    }
+    .um-table thead th {
+        padding: 12px 16px;
+        font-size: .72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+    }
+    .um-table tbody tr {
+        border-bottom: 1px solid var(--border);
+        transition: background .15s;
+    }
+    .um-table tbody tr:last-child { border-bottom: none; }
+    .um-table tbody tr:hover { background: var(--bg-card-alt); }
+    .um-table td {
+        padding: 14px 16px;
+        font-size: .88rem;
+        color: var(--text-primary);
+        vertical-align: middle;
+    }
+
+    /* row id */
+    .row-id {
+        font-family: 'Courier New', monospace;
+        font-size: .8rem;
+        color: var(--text-muted);
+        background: rgba(255,255,255,.04);
+        border-radius: 4px;
+        padding: 2px 7px;
+    }
+
+    /* avatar */
+    .u-avatar {
+        width: 38px; height: 38px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), #818cf8);
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 800; font-size: .95rem; color: #fff;
+        flex-shrink: 0;
+    }
+
+    /* status badges */
+    .badge-active {
+        background: rgba(34,197,94,.12);
+        color: var(--success);
+        border: 1px solid rgba(34,197,94,.3);
+        border-radius: 999px;
+        font-size: .72rem;
+        font-weight: 700;
+        padding: 3px 10px;
+    }
+    .badge-inactive {
+        background: rgba(239,68,68,.12);
+        color: var(--danger);
+        border: 1px solid rgba(239,68,68,.3);
+        border-radius: 999px;
+        font-size: .72rem;
+        font-weight: 700;
+        padding: 3px 10px;
+    }
+    .badge-blocked {
+        background: rgba(245,158,11,.12);
+        color: var(--warning);
+        border: 1px solid rgba(245,158,11,.3);
+        border-radius: 999px;
+        font-size: .72rem;
+        font-weight: 700;
+        padding: 3px 10px;
+    }
+
+    /* role chip */
+    .role-chip {
+        background: rgba(99,102,241,.12);
+        color: #a5b4fc;
+        border: 1px solid rgba(99,102,241,.25);
+        border-radius: 6px;
+        font-size: .72rem;
+        font-weight: 600;
+        padding: 2px 9px;
+    }
+
+    /* action buttons */
+    .act-btn {
+        width: 32px; height: 32px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: transparent;
+        display: inline-flex; align-items: center; justify-content: center;
+        cursor: pointer;
+        transition: background .15s, border-color .15s, color .15s;
+        font-size: .85rem;
+        text-decoration: none;
+    }
+    .act-btn.edit   { color: var(--warning); }
+    .act-btn.edit:hover   { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); }
+    .act-btn.view   { color: var(--info); }
+    .act-btn.view:hover   { background: rgba(56,189,248,.12); border-color: rgba(56,189,248,.35); }
+    .act-btn.delete { color: var(--danger); }
+    .act-btn.delete:hover { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.35); }
+
+    /* ── Alerts ── */
+    .um-alert {
+        border-radius: var(--radius-md);
+        padding: 12px 18px;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: .875rem;
+        font-weight: 500;
+    }
+    .um-alert.success {
+        background: rgba(34,197,94,.1);
+        border: 1px solid rgba(34,197,94,.3);
+        color: #86efac;
+    }
+    .um-alert.danger {
+        background: rgba(239,68,68,.1);
+        border: 1px solid rgba(239,68,68,.3);
+        color: #fca5a5;
+    }
+    .um-alert .close-btn {
+        margin-left: auto;
+        background: none;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        opacity: .7;
+        font-size: 1rem;
+    }
+    .um-alert .close-btn:hover { opacity: 1; }
+
+    /* ── Modals ── */
+    .modal-content {
+        background: var(--bg-card) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: var(--radius-lg) !important;
+        color: var(--text-primary) !important;
+    }
+    .modal-header {
+        background: var(--bg-header) !important;
+        border-bottom: 1px solid var(--border) !important;
+        padding: 18px 24px !important;
+    }
+    .modal-title {
+        font-weight: 700 !important;
+        color: var(--text-primary) !important;
+    }
+    .modal-footer {
+        background: var(--bg-header) !important;
+        border-top: 1px solid var(--border) !important;
+        padding: 14px 24px !important;
+    }
+    .modal-body { padding: 24px !important; }
+
+    .modal-body label {
+        font-size: .8rem;
+        font-weight: 600;
+        color: var(--text-label);
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: 5px;
+        display: block;
+    }
+    .form-control, .form-select {
+        background: var(--bg-base) !important;
+        border: 1px solid var(--border) !important;
+        color: var(--text-primary) !important;
+        border-radius: var(--radius-sm) !important;
+        padding: 9px 13px !important;
+        font-size: .875rem !important;
+        transition: border-color .18s, box-shadow .18s !important;
+    }
+    .form-control:focus, .form-select:focus {
+        border-color: var(--accent) !important;
+        box-shadow: 0 0 0 3px var(--accent-glow) !important;
+        outline: none !important;
+    }
+    .form-control::placeholder { color: var(--text-muted) !important; }
+    .form-select option { background: var(--bg-card); }
+
+    .form-check-input {
+        background-color: var(--bg-base) !important;
+        border-color: var(--border) !important;
+    }
+    .form-check-input:checked {
+        background-color: var(--accent) !important;
+        border-color: var(--accent) !important;
+    }
+    .form-check-label { color: var(--text-primary) !important; }
+
+    .btn-outline-soft {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        border-radius: var(--radius-sm);
+        padding: 9px 20px;
+        font-size: .875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color .15s, color .15s;
+    }
+    .btn-outline-soft:hover {
+        border-color: var(--text-muted);
+        color: var(--text-primary);
+    }
+
+    .btn-danger-dark {
+        background: rgba(239,68,68,.15);
+        border: 1px solid rgba(239,68,68,.4);
+        color: var(--danger);
+        border-radius: var(--radius-sm);
+        padding: 9px 20px;
+        font-size: .875rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background .15s;
+    }
+    .btn-danger-dark:hover { background: rgba(239,68,68,.28); }
+
+    .block-section-label {
+        font-size: .75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: var(--danger);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+
+    .divider { border-color: var(--border) !important; }
+</style>
+
+<div class="um-wrap">
+
+    <!-- Alerts -->
+    @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+    {
+        <div class="um-alert success">
+            <i class="bi bi-check-circle-fill"></i>
+            @Model.SuccessMessage
+            <button class="close-btn" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="um-alert danger">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            @Model.ErrorMessage
+            <button class="close-btn" onclick="this.parentElement.remove()"><i class="bi bi-x"></i></button>
+        </div>
+    }
+
+    <!-- Header -->
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <div>
+            <h2 class="um-page-title">Users Management</h2>
+            <p class="um-page-sub">Manage all users in the system</p>
+        </div>
+        <button class="btn-accent" data-bs-toggle="modal" data-bs-target="#addUserModal">
+            <i class="bi bi-plus-lg"></i> Add User
+        </button>
+    </div>
+
+    <!-- Card -->
+    <div class="um-card">
+        <div class="um-card-head">
+            <span class="head-title"><i class="bi bi-people-fill"></i>Users List</span>
+            <span class="count-badge" id="userCount">@(Model.Users?.Count ?? 0) users</span>
+        </div>
+        <div class="table-responsive">
+            <table class="um-table" id="usersTable">
+                <thead>
+                    <tr>
+                        <th style="padding-left:24px;">ID</th>
+                        <th>Full Name</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th style="text-align:right; padding-right:24px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                @foreach (var user in Model.Users ?? new List<GetUserDto>())
+                {
+                    <tr>
+                        <td style="padding-left:24px;">
+                            <span class="row-id">#@user.Id</span>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="u-avatar">
+                                    @(string.IsNullOrEmpty(user.FullName) ? "?" : user.FullName.Substring(0, 1).ToUpper())
+                                </div>
+                                <span class="fw-semibold">@user.FullName</span>
+                            </div>
+                        </td>
+                        <td>
+                            @if (string.IsNullOrEmpty(user.PhoneNumber))
+                            {
+                                <span style="color:var(--text-muted)">—</span>
+                            }
+                            else
+                            {
+                                @user.PhoneNumber
+                            }
+                        </td>
+                        <td style="color:var(--text-label);">@user.Email</td>
+                        <td><span class="role-chip">@user.Role</span></td>
+                        <td id="status-@user.Id">
+                            @if (user.IsActive)
+                            {
+                                <span class="badge-active">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge-inactive">Inactive</span>
+                            }
+                        </td>
+                        <td style="text-align:right; padding-right:24px;">
+                            <div class="d-flex align-items-center justify-content-end gap-1">
+                                <button type="button" class="act-btn edit" title="Edit"
+                                        onclick="openEditModal(this)"
+                                        data-id="@user.Id"
+                                        data-fullname="@user.FullName"
+                                        data-phone="@user.PhoneNumber"
+                                        data-isactive="@user.IsActive.ToString().ToLower()">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <a asp-page="Details" asp-route-id="@user.Id" class="act-btn view" title="View">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <button type="button" class="act-btn delete" title="Delete"
+                                        onclick="openDeleteModal(this)"
+                                        data-id="@user.Id" data-fullname="@user.FullName">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+
+<!-- ══ ADD USER MODAL ══ -->
+<div class="modal fade" id="addUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-person-plus-fill me-2" style="color:var(--accent)"></i>Add New User</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" asp-page-handler="CreateUser">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label>First Name</label>
+                            <input type="text" class="form-control" id="firstName" required placeholder="Иван">
+                        </div>
+                        <div class="col-md-6">
+                            <label>Last Name</label>
+                            <input type="text" class="form-control" id="lastName" placeholder="Иванов">
+                        </div>
+                        <input type="hidden" asp-for="NewUser.FullName" id="fullNameHidden"/>
+                        <div class="col-md-6">
+                            <label>Phone</label>
+                            <input asp-for="NewUser.PhoneNumber" class="form-control" placeholder="+992 XX XXX XXXX">
+                        </div>
+                        <div class="col-md-6">
+                            <label>Email</label>
+                            <input asp-for="NewUser.Email" type="email" class="form-control" required placeholder="user@example.com">
+                        </div>
+                        <div class="col-12">
+                            <label>Role</label>
+                            <select asp-for="NewUser.Role" class="form-select" required>
+                                <option value="Student">Student</option>
+                                <option value="Teacher">Teacher</option>
+                                <option value="Admin">Admin</option>
+                                <option value="User">User</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Password</label>
+                            <input asp-for="NewUser.Password" type="password" class="form-control" required placeholder="••••••••">
+                        </div>
+                        <div class="col-md-6">
+                            <label>Confirm Password</label>
+                            <input asp-for="ConfirmPassword" type="password" class="form-control" id="confirmPassword" required placeholder="••••••••">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-accent" onclick="return prepareCreateForm()">
+                        <i class="bi bi-person-check"></i> Create User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══ EDIT USER MODAL ══ -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-pencil-square me-2" style="color:var(--warning)"></i>Edit User</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" asp-page-handler="EditUser">
+                <div class="modal-body">
+                    <input type="hidden" asp-for="EditUserId" id="editUserId"/>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label>Full Name</label>
+                            <input asp-for="EditUser.FullName" id="editFullName" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label>Phone</label>
+                            <input asp-for="EditUser.PhoneNumber" id="editPhoneNumber" class="form-control" placeholder="+992 XX XXX XXXX">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch ps-0 d-flex align-items-center gap-3">
+                                <input asp-for="EditUser.IsActive" id="editIsActive" class="form-check-input ms-0" type="checkbox" style="width:42px;height:22px;cursor:pointer;">
+                                <label class="form-check-label fw-semibold" for="editIsActive">Active Account</label>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <hr class="divider my-1">
+                            <div class="block-section-label mt-3">
+                                <i class="bi bi-shield-lock-fill"></i> Block User
+                            </div>
+                            <select asp-for="BlockDuration" id="blockDuration" class="form-select">
+                                <option value="0">Don't block</option>
+                                <option value="5">5 minutes</option>
+                                <option value="15">15 minutes</option>
+                                <option value="30">30 minutes</option>
+                                <option value="60">1 hour</option>
+                                <option value="1440">24 hours</option>
+                                <option value="-1">Permanently</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-outline-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-accent">
+                        <i class="bi bi-floppy"></i> Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══ DELETE CONFIRM MODAL ══ -->
+<div class="modal fade" id="deleteUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header" style="border-bottom-color: rgba(239,68,68,.25) !important;">
+                <h5 class="modal-title" style="color:var(--danger) !important;">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Delete User
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" asp-page-handler="DeleteUser">
+                <div class="modal-body" style="text-align:center; padding: 28px 24px !important;">
+                    <div style="width:56px;height:56px;background:rgba(239,68,68,.12);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+                        <i class="bi bi-trash3-fill" style="font-size:1.4rem;color:var(--danger);"></i>
+                    </div>
+                    <p style="font-size:.95rem;color:var(--text-primary);margin:0 0 4px;">
+                        Are you sure you want to delete
+                    </p>
+                    <p style="font-weight:700;color:var(--text-primary);font-size:1rem;margin:0;" id="deleteUserName"></p>
+                    <p style="font-size:.8rem;color:var(--text-muted);margin-top:8px;">This action cannot be undone.</p>
+                    <input type="hidden" asp-for="DeleteUserId" id="deleteUserId"/>
+                </div>
+                <div class="modal-footer" style="justify-content:center; gap:10px;">
+                    <button type="button" class="btn-outline-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-danger-dark">
+                        <i class="bi bi-trash3"></i> Delete
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+<script>
+    // ── Countdown for blocked users ──
+    function startCountdowns() {
+        document.querySelectorAll('.blocked-status').forEach(el => {
+            const until = new Date(el.dataset.blockedUntil);
+            const userId = el.dataset.userId;
+            const interval = setInterval(() => {
+                const diff = until - new Date();
+                if (diff <= 0) {
+                    document.getElementById(`status-${userId}`).innerHTML =
+                        '<span class="badge-active">Active</span>';
+                    clearInterval(interval);
+                } else {
+                    const m = Math.floor(diff / 60000);
+                    const s = Math.floor((diff % 60000) / 1000);
+                    el.querySelector('.countdown').textContent =
+                        `(${m}:${s.toString().padStart(2, '0')})`;
+                }
+            }, 1000);
+        });
+    }
+    document.addEventListener('DOMContentLoaded', startCountdowns);
+
+    // ── Create form ──
+    function prepareCreateForm() {
+        const f = document.getElementById('firstName').value.trim();
+        const l = document.getElementById('lastName').value.trim();
+        document.getElementById('fullNameHidden').value = (f + ' ' + l).trim();
+        return true;
+    }
+
+    // ── Edit modal ──
+    function openEditModal(btn) {
+        document.getElementById('editUserId').value        = btn.dataset.id;
+        document.getElementById('editFullName').value      = btn.dataset.fullname || '';
+        document.getElementById('editPhoneNumber').value   = btn.dataset.phone    || '';
+        document.getElementById('editIsActive').checked    = btn.dataset.isactive === 'true';
+        const bd = document.getElementById('blockDuration');
+        if (bd) bd.value = '0';
+        new bootstrap.Modal(document.getElementById('editUserModal')).show();
+    }
+
+    // ── Delete modal ──
+    function openDeleteModal(btn) {
+        document.getElementById('deleteUserId').value  = btn.dataset.id;
+        document.getElementById('deleteUserName').textContent = btn.dataset.fullname || '';
+        new bootstrap.Modal(document.getElementById('deleteUserModal')).show();
+    }
+</script>
+}

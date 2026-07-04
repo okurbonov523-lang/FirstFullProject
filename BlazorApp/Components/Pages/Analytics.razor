@@ -1,0 +1,103 @@
+@page "/analytics"
+@attribute [Authorize(Roles = "Admin")]
+@using Application.DTOs.CourseDto
+@using Application.DTOs.Dashboard
+@using BlazorApp.Models
+@using BlazorApp.Services.Api
+@inject DashboardApiClient DashboardApi
+@inject CourseApiClient CourseApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Аналитика — Course Academy</PageTitle>
+
+<div class="mb-3">
+    <h4 class="fw-bold mb-0">Аналитика</h4>
+    <p class="text-secondary-soft small mb-0">Динамика платформы за последние 12 месяцев</p>
+</div>
+
+<div class="row g-3">
+    <div class="col-12">
+        <ChartCard Title="Доход" Subtitle="За последние 12 месяцев" IconClass="bi-graph-up"
+                   ChartType="line" Labels="_labels" Datasets="_revenueDatasets" IsLoading="_loading" Height="340" />
+    </div>
+    <div class="col-12 col-xl-6">
+        <ChartCard Title="Новые студенты" IconClass="bi-people-fill"
+                   ChartType="bar" Labels="_labels" Datasets="_studentDatasets" IsLoading="_loading" Height="280" />
+    </div>
+    <div class="col-12 col-xl-6">
+        <ChartCard Title="Новые записи на курсы" IconClass="bi-journal-plus"
+                   ChartType="bar" Labels="_labels" Datasets="_enrollmentDatasets" IsLoading="_loading" Height="280" />
+    </div>
+    <div class="col-12">
+        <ChartCard Title="Популярность категорий" Subtitle="По количеству записей" IconClass="bi-pie-chart-fill"
+                   ChartType="doughnut" Labels="_categoryLabels" Datasets="_categoryDatasets" IsLoading="_loadingCourses" Height="300" />
+    </div>
+</div>
+
+@code {
+    private List<string> _labels = [];
+    private List<ChartDataset> _revenueDatasets = [];
+    private List<ChartDataset> _studentDatasets = [];
+    private List<ChartDataset> _enrollmentDatasets = [];
+    private List<string> _categoryLabels = [];
+    private List<ChartDataset> _categoryDatasets = [];
+    private bool _loading = true;
+    private bool _loadingCourses = true;
+
+    protected override void OnInitialized() => PageTitle.Set("Аналитика");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = LoadTrendsAsync();
+        _ = LoadCategoriesAsync();
+        await Task.CompletedTask;
+    }
+
+    private async Task LoadTrendsAsync()
+    {
+        var trends = await DashboardApi.GetTrendsAsync(12);
+        _labels = trends.Select(t => t.Label).ToList();
+
+        _revenueDatasets =
+        [
+            new ChartDataset { Label = "Доход, $", Data = trends.Select(t => t.Revenue).ToList(), BorderColor = "#6C63FF", BackgroundColor = "rgba(108,99,255,0.18)", Fill = true }
+        ];
+        _studentDatasets =
+        [
+            new ChartDataset { Label = "Студенты", Data = trends.Select(t => (decimal)t.NewStudents).ToList(), BorderColor = "#38BDF8", BackgroundColor = "rgba(56,189,248,0.55)", BorderWidth = 0 }
+        ];
+        _enrollmentDatasets =
+        [
+            new ChartDataset { Label = "Записи", Data = trends.Select(t => (decimal)t.NewEnrollments).ToList(), BorderColor = "#22C55E", BackgroundColor = "rgba(34,197,94,0.55)", BorderWidth = 0 }
+        ];
+
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        var result = await CourseApi.GetFilteredAsync(new CourseFilterDto { PageSize = 200 });
+        var byCategory = result.Items
+            .GroupBy(c => c.CategoryName)
+            .Select(g => new { Category = g.Key, Students = g.Sum(c => c.StudentCount) })
+            .OrderByDescending(x => x.Students)
+            .ToList();
+
+        _categoryLabels = byCategory.Select(x => x.Category).ToList();
+        var palette = new[] { "#6C63FF", "#00E5FF", "#8B5CF6", "#22C55E", "#FACC15", "#EF4444", "#38BDF8" };
+        _categoryDatasets =
+        [
+            new ChartDataset
+            {
+                Label = "Категории",
+                Data = byCategory.Select(x => (decimal)x.Students).ToList(),
+                BackgroundColor = byCategory.Select((_, i) => palette[i % palette.Length]).ToList(),
+                BorderWidth = 0
+            }
+        ];
+
+        _loadingCourses = false;
+        StateHasChanged();
+    }
+}

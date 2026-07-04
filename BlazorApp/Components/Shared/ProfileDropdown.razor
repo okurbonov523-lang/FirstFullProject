@@ -1,0 +1,58 @@
+@using Application.DTOs.MeDto
+
+<div class="profile-wrapper">
+    <button class="profile-trigger" @onclick="ToggleOpen">
+        <span class="avatar" style="width:36px;height:36px;font-size:0.85rem;">
+            @Initials
+        </span>
+        <span class="profile-info d-none d-md-flex">
+            <span class="profile-name">@(CurrentUser?.FullName ?? "Admin")</span>
+            <span class="profile-role">@(CurrentUser?.Role ?? "Administrator")</span>
+        </span>
+        <i class="bi bi-chevron-down small"></i>
+    </button>
+
+    @if (_open)
+    {
+        <div class="profile-dropdown glass-card fade-in">
+            <div class="profile-dropdown-header">
+                <span class="avatar" style="width:44px;height:44px;">@Initials</span>
+                <div class="min-w-0">
+                    <div class="fw-bold small text-truncate">@(CurrentUser?.FullName ?? "Admin")</div>
+                    <div class="text-muted-soft small text-truncate">@(CurrentUser?.Email)</div>
+                </div>
+            </div>
+            <a class="profile-item" href="/settings">
+                <i class="bi bi-person-circle"></i> Мой профиль
+            </a>
+            <a class="profile-item" href="/settings">
+                <i class="bi bi-gear"></i> Настройки
+            </a>
+            <div class="profile-divider"></div>
+            <form method="post" action="/account/logout">
+                <button type="submit" class="profile-item text-danger-item">
+                    <i class="bi bi-box-arrow-right"></i> Выйти
+                </button>
+            </form>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public GetMeDto? CurrentUser { get; set; }
+
+    private bool _open;
+
+    private string Initials
+    {
+        get
+        {
+            var name = CurrentUser?.FullName;
+            if (string.IsNullOrWhiteSpace(name)) return "A";
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}".ToUpper() : name[0].ToString().ToUpper();
+        }
+    }
+
+    private void ToggleOpen() => _open = !_open;
+}

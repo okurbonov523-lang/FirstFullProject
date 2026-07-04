@@ -1,0 +1,268 @@
+@page "/chats/{Type}/{Id:int}"
+@attribute [Authorize]
+@using Application.DTOs.ChatDto
+@using Application.DTOs.MentorMessageDto
+@using BlazorApp.Services.Api
+@using BlazorApp.Services.Chat
+@using Microsoft.AspNetCore.Components.Forms
+@inject ChatApiClient ChatApi
+@inject MentorMessageApiClient MentorApi
+@inject ChatHubService ChatHub
+@inject BlazorApp.Services.PageTitleService PageTitle
+@implements IAsyncDisposable
+
+<PageTitle>@_headerName — Чаты</PageTitle>
+
+<div class="mb-3">
+    <a href="/chats" class="small"><i class="bi bi-arrow-left"></i> Все чаты</a>
+</div>
+
+<div class="glass-card chat-shell fade-in" style="height: calc(100vh - 11rem);">
+    <div class="chat-window">
+        <div class="chat-window-header">
+            <span class="avatar" style="width:38px;height:38px;">
+                <i class="bi @(IsGroup ? "bi-people-fill" : "bi-person-fill")"></i>
+            </span>
+            <div>
+                <div class="fw-bold">@_headerName</div>
+                @if (IsGroup && _isMentorGroup)
+                {
+                    <div class="small text-muted-soft">Менторская группа</div>
+                }
+            </div>
+        </div>
+
+        <div class="chat-messages" @ref="_scrollContainerRef">
+            @if (_loading)
+            {
+                <div class="skeleton" style="height:100%;"></div>
+            }
+            else
+            {
+                @foreach (var m in _messages)
+                {
+                    <div class="msg-row @(m.IsMine ? "mine" : "")">
+                        <div class="msg-bubble">
+                            @if (!IsGroup)
+                            {
+                                // nothing - 1:1, sender obvious from side
+                            }
+                            else if (!m.IsMine)
+                            {
+                                <div class="msg-sender">@m.SenderName</div>
+                            }
+
+                            @if (m.ReplyToMessageId.HasValue)
+                            {
+                                <div class="msg-reply-preview">
+                                    <span class="reply-sender">@m.ReplyToSenderName</span><br />
+                                    @Truncate(m.ReplyToText)
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(m.Text))
+                            {
+                                <div class="msg-text">@m.Text</div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(m.FileUrl))
+                            {
+                                <a class="msg-file" href="@m.FileUrl" target="_blank">
+                                    <i class="bi bi-paperclip"></i> @(m.FileName ?? "Файл")
+                                </a>
+                            }
+
+                            <div class="msg-time">
+                                @if (IsGroup)
+                                {
+                                    <button class="btn btn-link p-0 text-decoration-none small me-2" style="color:var(--text-muted);" @onclick="() => _replyTarget = m">
+                                        <i class="bi bi-reply"></i>
+                                    </button>
+                                }
+                                @m.SentAt.ToLocalTime().ToString("HH:mm")
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        @if (_replyTarget != null)
+        {
+            <div class="chat-reply-bar">
+                <span><i class="bi bi-reply-fill me-1"></i>Ответ на: @Truncate(_replyTarget.Text ?? _replyTarget.FileName)</span>
+                <button class="btn btn-icon btn-sm-soft" @onclick="() => _replyTarget = null"><i class="bi bi-x-lg"></i></button>
+            </div>
+        }
+
+        <div class="chat-input-bar">
+            <InputFile OnChange="OnFileSelected" class="d-none" id="chatFileInput" />
+            <label for="chatFileInput" class="btn btn-icon"><i class="bi bi-paperclip"></i></label>
+
+            <textarea class="form-control" rows="1" placeholder="Написать сообщение..."
+                      @bind="_draftText" @bind:event="oninput"
+                      @onkeydown="OnKeyDown"></textarea>
+
+            <button class="btn btn-brand btn-icon" @onclick="SendAsync" disabled="@_sending">
+                <i class="bi bi-send-fill"></i>
+            </button>
+        </div>
+        @if (_selectedFile != null)
+        {
+            <div class="px-3 pb-2 small text-secondary-soft">
+                <i class="bi bi-file-earmark me-1"></i>@_selectedFile.Name
+                <button class="btn btn-sm-soft btn-ghost ms-2" @onclick="() => _selectedFile = null">Убрать</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Type { get; set; } = string.Empty;
+    [Parameter] public int Id { get; set; }
+
+    private bool IsGroup => Type == "group";
+
+    private bool _loading = true;
+    private bool _sending;
+    private string _headerName = "Чат";
+    private bool _isMentorGroup;
+    private string _draftText = string.Empty;
+    private IBrowserFile? _selectedFile;
+    private ElementReference _scrollContainerRef;
+
+    private readonly List<GetGroupMessageDto> _messages = [];
+    private GetGroupMessageDto? _replyTarget;
+
+    protected override void OnInitialized() => PageTitle.Set("Чаты");
+
+    protected override async Task OnInitializedAsync()
+    {
+        ChatHub.GroupMessageReceived += OnGroupMessageReceived;
+        ChatHub.MentorMessageReceived += OnMentorMessageReceived;
+
+        if (IsGroup)
+        {
+            var groups = await ChatApi.GetMyGroupsAsync();
+            var group = groups.FirstOrDefault(g => g.Id == Id);
+            if (group != null)
+            {
+                _headerName = $"{group.CourseTitle} · {group.Name}";
+                _isMentorGroup = group.IsMentorGroup;
+            }
+
+            var result = await ChatApi.GetMessagesAsync(Id);
+            if (result.IsSuccess && result.Data != null)
+                _messages.AddRange(result.Data);
+
+            await ChatHub.JoinCourseGroupAsync(Id);
+        }
+        else
+        {
+            var conversations = await MentorApi.GetConversationsAsync();
+            var conversation = conversations.FirstOrDefault(c => c.OtherUserId == Id);
+            if (conversation != null)
+                _headerName = conversation.OtherUserName;
+
+            var result = await MentorApi.GetThreadAsync(Id);
+            if (result.IsSuccess && result.Data != null)
+                _messages.AddRange(result.Data.Select(MapMentorToGroupShape));
+
+            await MentorApi.MarkReadAsync(Id);
+            await ChatHub.EnsureConnectedAsync();
+        }
+
+        _loading = false;
+    }
+
+    private void OnGroupMessageReceived(GetGroupMessageDto message)
+    {
+        if (!IsGroup || message.CourseGroupId != Id) return;
+        if (_messages.Any(m => m.Id == message.Id)) return;
+
+        message.IsMine = false; // broadcasts always look like "someone else" unless we already added our own copy on send
+        _messages.Add(message);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnMentorMessageReceived(GetMentorMessageDto message)
+    {
+        if (IsGroup) return;
+        if (message.MentorId != Id && message.StudentId != Id) return;
+
+        var mapped = MapMentorToGroupShape(message);
+        if (_messages.Any(m => m.Id == mapped.Id)) return;
+
+        mapped.IsMine = false;
+        _messages.Add(mapped);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SendAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_draftText) && _selectedFile == null) return;
+
+        _sending = true;
+        var text = _draftText;
+        var file = _selectedFile;
+        var replyId = _replyTarget?.Id;
+
+        _draftText = string.Empty;
+        _selectedFile = null;
+        _replyTarget = null;
+        StateHasChanged();
+
+        if (IsGroup)
+        {
+            var result = await ChatApi.SendMessageAsync(Id, text, replyId, file);
+            if (result.IsSuccess && result.Data != null)
+                _messages.Add(result.Data);
+        }
+        else
+        {
+            var result = await MentorApi.SendAsync(Id, text, file);
+            if (result.IsSuccess && result.Data != null)
+                _messages.Add(MapMentorToGroupShape(result.Data));
+        }
+
+        _sending = false;
+        StateHasChanged();
+    }
+
+    private void OnKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+            _ = SendAsync();
+    }
+
+    private void OnFileSelected(InputFileChangeEventArgs e) => _selectedFile = e.File;
+
+    private static string Truncate(string? text, int max = 60)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        return text.Length <= max ? text : text[..max] + "…";
+    }
+
+    private static GetGroupMessageDto MapMentorToGroupShape(GetMentorMessageDto m) => new()
+    {
+        Id = m.Id,
+        SenderId = m.SenderId,
+        SenderName = string.Empty,
+        Text = m.Text,
+        FileUrl = m.FileUrl,
+        SentAt = m.SentAt,
+        IsMine = m.IsMine
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        ChatHub.GroupMessageReceived -= OnGroupMessageReceived;
+        ChatHub.MentorMessageReceived -= OnMentorMessageReceived;
+
+        if (IsGroup)
+        {
+            try { await ChatHub.LeaveCourseGroupAsync(Id); }
+            catch { /* connection may already be gone on navigation away */ }
+        }
+    }
+}

@@ -1,0 +1,84 @@
+@using BlazorApp.Models
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="glass-card hoverable p-4 h-100 fade-in">
+    <div class="d-flex align-items-start justify-content-between mb-3">
+        <div>
+            <h6 class="mb-1 fw-bold">@Title</h6>
+            @if (!string.IsNullOrWhiteSpace(Subtitle))
+            {
+                <div class="text-secondary-soft small">@Subtitle</div>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(IconClass))
+        {
+            <span class="btn-icon" style="pointer-events:none;">
+                <i class="bi @IconClass"></i>
+            </span>
+        }
+    </div>
+
+    @if (IsLoading)
+    {
+        <div class="skeleton" style="height:@(Height)px; border-radius: var(--radius-md);"></div>
+    }
+    else
+    {
+        <div style="height:@(Height)px; position: relative;">
+            <canvas id="@_canvasId"></canvas>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? IconClass { get; set; }
+    [Parameter] public string ChartType { get; set; } = "line";
+    [Parameter] public List<string> Labels { get; set; } = [];
+    [Parameter] public List<ChartDataset> Datasets { get; set; } = [];
+    [Parameter] public int Height { get; set; } = 280;
+    [Parameter] public bool IsLoading { get; set; }
+
+    private readonly string _canvasId = $"chart-{Guid.NewGuid():N}";
+    private bool _rendered;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsLoading) return;
+
+        if (!_rendered || firstRender)
+        {
+            await RenderChartAsync();
+            _rendered = true;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_rendered && !IsLoading)
+            await RenderChartAsync();
+    }
+
+    private async Task RenderChartAsync()
+    {
+        if (Labels.Count == 0 || Datasets.Count == 0) return;
+
+        try
+        {
+            await JS.InvokeVoidAsync("chartsInterop.render", _canvasId, ChartType, Labels, Datasets, new { });
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("chartsInterop.destroy", _canvasId);
+        }
+        catch { }
+    }
+}

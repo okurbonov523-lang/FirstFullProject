@@ -1,0 +1,262 @@
+@page "/"
+@attribute [Authorize(Roles = "Admin")]
+@using Application.DTOs.CourseDto
+@using Application.DTOs.Dashboard
+@using Application.DTOs.PaymentDto
+@using Application.DTOs.ReviewDto
+@using BlazorApp.Models
+@using BlazorApp.Services.Api
+@inject DashboardApiClient DashboardApi
+@inject CourseApiClient CourseApi
+@inject PaymentApiClient PaymentApi
+@inject ReviewApiClient ReviewApi
+@inject BlazorApp.Services.PageTitleService PageTitle
+
+<PageTitle>Dashboard — Course Academy</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+
+    <!-- Stat cards -->
+    <div class="row g-3">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Всего курсов" Value="@(_summary?.TotalCourses.ToString() ?? "0")"
+                      FootNote="@($"{_summary?.PublishedCourses ?? 0} опубликовано")"
+                      IconClass="bi-journal-bookmark-fill" IconBackground="var(--gradient-primary)"
+                      GrowthPercent="_summary?.CourseGrowthPercent" IsLoading="_loadingSummary" />
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Студенты" Value="@(_summary?.TotalStudents.ToString() ?? "0")"
+                      FootNote="@($"+{_summary?.NewStudentsThisMonth ?? 0} за месяц")"
+                      IconClass="bi-people-fill" IconBackground="linear-gradient(135deg,#38BDF8,#6C63FF)"
+                      GrowthPercent="_summary?.StudentGrowthPercent" IsLoading="_loadingSummary" />
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Общий доход" Value="@($"${(_summary?.TotalRevenue ?? 0):N0}")"
+                      FootNote="@($"${(_summary?.RevenueThisMonth ?? 0):N0} за месяц")"
+                      IconClass="bi-wallet2" IconBackground="linear-gradient(135deg,#22C55E,#38BDF8)"
+                      GrowthPercent="_summary?.RevenueGrowthPercent" IsLoading="_loadingSummary" />
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Продажи за сегодня" Value="@(_summary?.SalesToday.ToString() ?? "0")"
+                      FootNote="@($"{_summary?.TotalReviews ?? 0} отзывов · {(_summary?.AverageRating ?? 0):0.0}★")"
+                      IconClass="bi-graph-up-arrow" IconBackground="linear-gradient(135deg,#FACC15,#EF4444)"
+                      GrowthPercent="_summary?.SalesGrowthPercent" IsLoading="_loadingSummary" />
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row g-3">
+        <div class="col-12 col-xl-6">
+            <ChartCard Title="Доход по месяцам" Subtitle="Последние 6 месяцев" IconClass="bi-graph-up"
+                       ChartType="line" Labels="_trendLabels" Datasets="_revenueDatasets" IsLoading="_loadingTrends" Height="260" />
+        </div>
+        <div class="col-12 col-xl-6">
+            <ChartCard Title="Продажи" Subtitle="Количество оплат по месяцам" IconClass="bi-bar-chart-fill"
+                       ChartType="bar" Labels="_trendLabels" Datasets="_salesDatasets" IsLoading="_loadingTrends" Height="260" />
+        </div>
+        <div class="col-12 col-xl-5">
+            <ChartCard Title="Популярность категорий" Subtitle="По числу записей на курсы" IconClass="bi-pie-chart-fill"
+                       ChartType="doughnut" Labels="_categoryLabels" Datasets="_categoryDatasets" IsLoading="_loadingCourses" Height="260" />
+        </div>
+        <div class="col-12 col-xl-7">
+            <ChartCard Title="Активность пользователей" Subtitle="Новые студенты по месяцам" IconClass="bi-activity"
+                       ChartType="line" Labels="_trendLabels" Datasets="_activityDatasets" IsLoading="_loadingTrends" Height="260" />
+        </div>
+    </div>
+
+    <!-- Recent courses table -->
+    <div class="glass-card p-4 fade-in">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h6 class="mb-0 fw-bold">Последние курсы</h6>
+            <a href="/courses" class="small">Все курсы <i class="bi bi-arrow-right"></i></a>
+        </div>
+        <CourseTable Courses="_recentCourses" IsLoading="_loadingCourses" ShowActions="false" />
+    </div>
+
+    <!-- Popular courses + Recent sales -->
+    <div class="row g-3 align-items-stretch">
+        <div class="col-12 col-xl-6">
+            <PopularCourses Courses="_topCourses" IsLoading="_loadingTopCourses" />
+        </div>
+        <div class="col-12 col-xl-6">
+            <RecentSales Payments="_recentPayments" IsLoading="_loadingPayments" />
+        </div>
+    </div>
+
+    <!-- Reviews -->
+    <div class="fade-in">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h6 class="mb-0 fw-bold">Последние отзывы</h6>
+            <a href="/reviews" class="small">Все отзывы <i class="bi bi-arrow-right"></i></a>
+        </div>
+        <div class="row g-3">
+            @if (_loadingReviews)
+            {
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="col-12 col-md-6 col-xl-4"><div class="skeleton" style="height:120px;"></div></div>
+                }
+            }
+            else
+            {
+                @foreach (var review in _recentReviews)
+                {
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <ReviewCard Review="review" />
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private DashboardSummaryDto? _summary;
+    private List<TopCourseDto> _topCourses = [];
+    private List<MonthlyTrendDto> _trends = [];
+    private List<GetCourseDto> _recentCourses = [];
+    private List<GetPaymentDto> _recentPayments = [];
+    private List<GetReviewDto> _recentReviews = [];
+
+    private List<string> _trendLabels = [];
+    private List<ChartDataset> _revenueDatasets = [];
+    private List<ChartDataset> _salesDatasets = [];
+    private List<ChartDataset> _activityDatasets = [];
+    private List<string> _categoryLabels = [];
+    private List<ChartDataset> _categoryDatasets = [];
+
+    private bool _loadingSummary = true;
+    private bool _loadingTrends = true;
+    private bool _loadingCourses = true;
+    private bool _loadingTopCourses = true;
+    private bool _loadingPayments = true;
+    private bool _loadingReviews = true;
+
+    protected override void OnInitialized() => PageTitle.Set("Dashboard");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = LoadSummaryAsync();
+        _ = LoadTrendsAsync();
+        _ = LoadCoursesAsync();
+        _ = LoadTopCoursesAsync();
+        _ = LoadPaymentsAsync();
+        _ = LoadReviewsAsync();
+        await Task.CompletedTask;
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        _summary = await DashboardApi.GetSummaryAsync();
+        _loadingSummary = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadTrendsAsync()
+    {
+        _trends = await DashboardApi.GetTrendsAsync(6);
+        _trendLabels = _trends.Select(t => t.Label).ToList();
+
+        _revenueDatasets =
+        [
+            new ChartDataset
+            {
+                Label = "Доход, $",
+                Data = _trends.Select(t => t.Revenue).ToList(),
+                BorderColor = "#6C63FF",
+                BackgroundColor = "rgba(108, 99, 255, 0.18)",
+                Fill = true
+            }
+        ];
+
+        _salesDatasets =
+        [
+            new ChartDataset
+            {
+                Label = "Продажи",
+                Data = _trends.Select(t => (decimal)t.Sales).ToList(),
+                BorderColor = "#00E5FF",
+                BackgroundColor = "rgba(0, 229, 255, 0.55)",
+                Fill = false,
+                BorderWidth = 0
+            }
+        ];
+
+        _activityDatasets =
+        [
+            new ChartDataset
+            {
+                Label = "Новые студенты",
+                Data = _trends.Select(t => (decimal)t.NewStudents).ToList(),
+                BorderColor = "#8B5CF6",
+                BackgroundColor = "rgba(139, 92, 246, 0.22)",
+                Fill = true,
+                Tension = 0.35
+            }
+        ];
+
+        _loadingTrends = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadCoursesAsync()
+    {
+        var result = await CourseApi.GetFilteredAsync(new CourseFilterDto { Page = 1, PageSize = 6 });
+        _recentCourses = result.Items.OrderByDescending(c => c.CreatedAt).ToList();
+
+        var byCategory = result.Items
+            .GroupBy(c => c.CategoryName)
+            .Select(g => new { Category = g.Key, Students = g.Sum(c => c.StudentCount) })
+            .Where(x => x.Students > 0)
+            .OrderByDescending(x => x.Students)
+            .ToList();
+
+        if (byCategory.Count == 0)
+        {
+            byCategory = result.Items
+                .GroupBy(c => c.CategoryName)
+                .Select(g => new { Category = g.Key, Students = g.Count() })
+                .OrderByDescending(x => x.Students)
+                .ToList();
+        }
+
+        _categoryLabels = byCategory.Select(x => x.Category).ToList();
+        var palette = new[] { "#6C63FF", "#00E5FF", "#8B5CF6", "#22C55E", "#FACC15", "#EF4444", "#38BDF8" };
+        _categoryDatasets =
+        [
+            new ChartDataset
+            {
+                Label = "Категории",
+                Data = byCategory.Select(x => (decimal)x.Students).ToList(),
+                BackgroundColor = byCategory.Select((_, i) => palette[i % palette.Length]).ToList(),
+                BorderWidth = 0
+            }
+        ];
+
+        _loadingCourses = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadTopCoursesAsync()
+    {
+        _topCourses = await DashboardApi.GetTopCoursesAsync(6);
+        _loadingTopCourses = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadPaymentsAsync()
+    {
+        var result = await PaymentApi.GetFilteredAsync(new PaymentFilterDto { Page = 1, PageSize = 6 });
+        _recentPayments = result.Items.ToList();
+        _loadingPayments = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadReviewsAsync()
+    {
+        var result = await ReviewApi.GetFilteredAsync(new ReviewFilterDto { Page = 1, PageSize = 6 });
+        _recentReviews = result.Items.ToList();
+        _loadingReviews = false;
+        StateHasChanged();
+    }
+}

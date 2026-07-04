@@ -1,0 +1,520 @@
+﻿@model MvcApp.Models.UserPageViewModel
+@using Application.DTOs.UserDto
+
+@{
+    ViewData["Title"] = "Users";
+    var filter     = ViewBag.Filter     as UserFilterDto ?? new UserFilterDto();
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+    var totalCount = (int)(ViewBag.TotalCount ?? 0);
+    var showModal  = TempData["ShowModal"]?.ToString() ?? "";
+}
+
+@* ── Toast ── *@
+@if (TempData["Success"] != null)
+{
+    <div id="toast" class="toast-msg">@TempData["Success"]</div>
+}
+@if (Model.ErrorMessage != null)
+{
+    <div id="toast" class="toast-msg error">@Model.ErrorMessage</div>
+}
+
+@* ── Stat cards ── *@
+<div class="stat-cards">
+    <div class="stat-card">
+        <div class="stat-label">Total Users</div>
+        <div class="stat-value">@totalCount</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Active</div>
+        <div class="stat-value" style="color:var(--success)">
+            @(Model.Users?.Count(u => u.IsActive) ?? 0)
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Inactive</div>
+        <div class="stat-value" style="color:var(--danger)">
+            @(Model.Users?.Count(u => !u.IsActive) ?? 0)
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Page</div>
+        <div class="stat-value">
+            @filter.Page
+            <span style="font-size:14px;color:var(--text-3)">/ @totalPages</span>
+        </div>
+    </div>
+</div>
+
+@* ── Table card ── *@
+<div class="card-dark">
+
+    @* Header *@
+    <div class="card-header-dark">
+        <span style="font-weight:600">All Users</span>
+        <button class="btn-accent" onclick="openModal('modal-create')">
+            <i class="bi bi-plus-lg"></i> Add User
+        </button>
+    </div>
+
+    @* Filter bar *@
+    <form method="get" action="/Users" class="filter-bar">
+        <input class="form-ctrl" name="SearchTerm" placeholder="Search name or email…"
+               value="@filter.SearchTerm" />
+        <select class="form-ctrl" name="Role">
+            <option value="">All Roles</option>
+            @if (filter.Role == "Admin")
+            { <option value="Admin" selected>Admin</option> }
+            else
+            { <option value="Admin">Admin</option> }
+            @if (filter.Role == "Teacher")
+            { <option value="Teacher" selected>Teacher</option> }
+            else
+            { <option value="Teacher">Teacher</option> }
+            @if (filter.Role == "Student")
+            { <option value="Student" selected>Student</option> }
+            else
+            { <option value="Student">Student</option> }
+        </select>
+        <select class="form-ctrl" name="IsActive" style="max-width:140px">
+            <option value="">All Status</option>
+            @if (filter.IsActive == true)
+            { <option value="true" selected>Active</option> }
+            else
+            { <option value="true">Active</option> }
+            @if (filter.IsActive == false)
+            { <option value="false" selected>Inactive</option> }
+            else
+            { <option value="false">Inactive</option> }
+        </select>
+        <input type="hidden" name="Page"     value="1" />
+        <input type="hidden" name="PageSize" value="@filter.PageSize" />
+        <button type="submit" class="btn-accent"><i class="bi bi-search"></i> Filter</button>
+        <a href="/Users" class="btn-ghost"><i class="bi bi-x"></i> Clear</a>
+    </form>
+
+    @* Table *@
+    @if (Model.Users == null || !Model.Users.Any())
+    {
+        <div class="empty-state">
+            <i class="bi bi-people"></i>
+            <p>No users found.</p>
+        </div>
+    }
+    else
+    {
+        <table class="table-dark-custom">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Registered</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model.Users)
+                {
+                    var roleCss = user.Role switch {
+                        "Admin"   => "badge-admin",
+                        "Teacher" => "badge-teacher",
+                        _         => "badge-student"
+                    };
+
+                    <tr>
+                        <td class="text-dim">@user.Id</td>
+                        <td>
+                            <div style="display:flex;align-items:center;gap:10px">
+                                <div class="avatar" style="width:34px;height:34px;font-size:13px;flex-shrink:0">
+                                    @user.FullName.Substring(0, 1).ToUpper()
+                                </div>
+                                <div>
+                                    <div style="font-weight:500">@user.FullName</div>
+                                    <div class="text-dim">@user.Email</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="badge-role @roleCss">@user.Role</span></td>
+                        <td class="text-muted-dark">@(user.PhoneNumber ?? "—")</td>
+                        <td>
+                            @if (user.IsActive)
+                            { <span class="badge-status badge-active">Active</span> }
+                            else
+                            { <span class="badge-status badge-inactive">Inactive</span> }
+                        </td>
+                        <td class="text-dim">@user.RegisteredAt.ToString("dd MMM yyyy")</td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                @* Details *@
+                                <button class="btn-icon info" title="Details"
+                                        onclick="openModal('modal-details-@user.Id')">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                                @* Edit *@
+                                <button class="btn-icon edit" title="Edit"
+                                        onclick="openModal('modal-edit-@user.Id')">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                @* Delete *@
+                                <button class="btn-icon danger" title="Delete"
+                                        onclick="openModal('modal-delete-@user.Id')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+
+                    @* ── Details Modal ── *@
+                    <div class="modal-overlay" id="modal-details-@user.Id">
+                        <div class="modal-box">
+                            <div class="modal-hd">
+                                <span><i class="bi bi-person-circle" style="color:var(--accent);margin-right:8px"></i>User Details</span>
+                                <button class="btn-close-x" onclick="closeModal('modal-details-@user.Id')">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                            <div class="modal-bd">
+                                <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px">
+                                    <div class="avatar" style="width:52px;height:52px;font-size:20px;flex-shrink:0">
+                                        @user.FullName.Substring(0, 1).ToUpper()
+                                    </div>
+                                    <div>
+                                        <div style="font-size:16px;font-weight:600">@user.FullName</div>
+                                        <div class="text-dim">ID: @user.Id</div>
+                                    </div>
+                                    <span class="badge-role @roleCss" style="margin-left:auto">@user.Role</span>
+                                </div>
+                                <div style="display:grid;gap:12px">
+                                    <div class="detail-row">
+                                        <div class="detail-icon"><i class="bi bi-envelope" style="color:var(--accent)"></i></div>
+                                        <div><div class="text-dim">Email</div><div>@user.Email</div></div>
+                                    </div>
+                                    <div class="detail-row">
+                                        <div class="detail-icon"><i class="bi bi-telephone" style="color:var(--accent)"></i></div>
+                                        <div><div class="text-dim">Phone</div><div>@(user.PhoneNumber ?? "Not set")</div></div>
+                                    </div>
+                                    <div class="detail-row">
+                                        <div class="detail-icon"><i class="bi bi-calendar3" style="color:var(--accent)"></i></div>
+                                        <div><div class="text-dim">Registered</div><div>@user.RegisteredAt.ToString("dd MMMM yyyy, HH:mm")</div></div>
+                                    </div>
+                                    <div class="detail-row">
+                                        <div class="detail-icon"><i class="bi bi-activity" style="color:var(--accent)"></i></div>
+                                        <div>
+                                            <div class="text-dim">Status</div>
+                                            @if (user.IsActive)
+                                            { <span class="badge-status badge-active">Active</span> }
+                                            else
+                                            { <span class="badge-status badge-inactive">Inactive</span> }
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-ft">
+                                <button class="btn-ghost" onclick="closeModal('modal-details-@user.Id')">Close</button>
+                                <button class="btn-accent"
+                                        onclick="closeModal('modal-details-@user.Id'); openModal('modal-edit-@user.Id')">
+                                    <i class="bi bi-pencil"></i> Edit
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    @* ── Edit Modal ── *@
+                    <div class="modal-overlay @(showModal == $"edit-{user.Id}" ? "show" : "")"
+                         id="modal-edit-@user.Id">
+                        <div class="modal-box">
+                            <div class="modal-hd">
+                                <span><i class="bi bi-pencil-square" style="color:var(--warning);margin-right:8px"></i>Edit User</span>
+                                <button class="btn-close-x" onclick="closeModal('modal-edit-@user.Id')">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                            <form method="post" action="/Users/Edit/@user.Id">
+                                @Html.AntiForgeryToken()
+                                @* carry filter *@
+                                <input type="hidden" name="filter.SearchTerm" value="@filter.SearchTerm" />
+                                <input type="hidden" name="filter.Role"       value="@filter.Role" />
+                                <input type="hidden" name="filter.Page"       value="@filter.Page" />
+                                <input type="hidden" name="filter.PageSize"   value="@filter.PageSize" />
+
+                                <div class="modal-bd" style="display:grid;gap:14px">
+                                    <div>
+                                        <label class="form-label-dark">Full Name</label>
+                                        <input class="form-ctrl" name="UpDto.FullName"
+                                               value="@user.FullName" placeholder="Full name" required />
+                                    </div>
+                                    <div>
+                                        <label class="form-label-dark">Phone</label>
+                                        <input class="form-ctrl" name="UpDto.PhoneNumber"
+                                               value="@user.PhoneNumber" placeholder="+992 …" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label-dark" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+                                            <div class="toggle-wrap">
+                                                <input type="checkbox" name="UpDto.IsActive" value="true"
+                                                       @(user.IsActive ? "checked" : "")
+                                                       class="toggle-cb" id="toggle-@user.Id" />
+                                                <span class="toggle-track">
+                                                    <span class="toggle-thumb"></span>
+                                                </span>
+                                            </div>
+                                            <span style="color:var(--text-2)">Active Account</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="modal-ft">
+                                    <button type="button" class="btn-ghost" onclick="closeModal('modal-edit-@user.Id')">Cancel</button>
+                                    <button type="submit" class="btn-accent">
+                                        <i class="bi bi-check-lg"></i> Save Changes
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    @* ── Delete Modal ── *@
+                    <div class="modal-overlay" id="modal-delete-@user.Id">
+                        <div class="modal-box" style="max-width:400px">
+                            <div class="modal-hd">
+                                <span><i class="bi bi-exclamation-triangle" style="color:var(--danger);margin-right:8px"></i>Delete User</span>
+                                <button class="btn-close-x" onclick="closeModal('modal-delete-@user.Id')">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                            <div class="modal-bd">
+                                <p style="color:var(--text-2);margin:0">
+                                    Delete <strong style="color:var(--text-1)">@user.FullName</strong>?
+                                    This cannot be undone.
+                                </p>
+                            </div>
+                            <div class="modal-ft">
+                                <button class="btn-ghost" onclick="closeModal('modal-delete-@user.Id')">Cancel</button>
+                                <form method="post" action="/Users/Delete/@user.Id" style="margin:0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="filter.SearchTerm" value="@filter.SearchTerm" />
+                                    <input type="hidden" name="filter.Role"       value="@filter.Role" />
+                                    <input type="hidden" name="filter.Page"       value="@filter.Page" />
+                                    <input type="hidden" name="filter.PageSize"   value="@filter.PageSize" />
+                                    <button type="submit" class="btn-accent" style="background:var(--danger)">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@* ── Pagination ── *@
+@if (totalPages > 1)
+{
+    <div class="pagination-dark">
+        <a class="page-btn @(filter.Page <= 1 ? "disabled" : "")"
+           href="?Page=@(filter.Page-1)&PageSize=@filter.PageSize&SearchTerm=@filter.SearchTerm&Role=@filter.Role&IsActive=@filter.IsActive">
+            <i class="bi bi-chevron-left"></i>
+        </a>
+        @for (int i = 1; i <= totalPages; i++)
+        {
+            <a class="page-btn @(i == filter.Page ? "active" : "")"
+               href="?Page=@i&PageSize=@filter.PageSize&SearchTerm=@filter.SearchTerm&Role=@filter.Role&IsActive=@filter.IsActive">
+                @i
+            </a>
+        }
+        <a class="page-btn @(filter.Page >= totalPages ? "disabled" : "")"
+           href="?Page=@(filter.Page+1)&PageSize=@filter.PageSize&SearchTerm=@filter.SearchTerm&Role=@filter.Role&IsActive=@filter.IsActive">
+            <i class="bi bi-chevron-right"></i>
+        </a>
+    </div>
+}
+
+@* ── Create Modal ── *@
+<div class="modal-overlay @(showModal == "create" ? "show" : "")" id="modal-create">
+    <div class="modal-box">
+        <div class="modal-hd">
+            <span><i class="bi bi-person-plus" style="color:var(--accent);margin-right:8px"></i>Add New User</span>
+            <button class="btn-close-x" onclick="closeModal('modal-create')">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        <form method="post" action="/Users/Create">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="filter.Page"     value="@filter.Page" />
+            <input type="hidden" name="filter.PageSize" value="@filter.PageSize" />
+
+            <div class="modal-bd" style="display:grid;gap:14px">
+                <div>
+                    <label class="form-label-dark">Full Name</label>
+                    <input class="form-ctrl" name="Dto.FullName" placeholder="e.g. John Doe" required />
+                </div>
+                <div>
+                    <label class="form-label-dark">Email</label>
+                    <input class="form-ctrl" name="Dto.Email" type="email" placeholder="user@example.com" required />
+                </div>
+                <div>
+                    <label class="form-label-dark">Password</label>
+                    <input class="form-ctrl" name="Dto.Password" type="password" placeholder="Min 6 characters" required />
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                    <div>
+                        <label class="form-label-dark">Role</label>
+                        <select class="form-ctrl" name="Dto.Role">
+                            <option value="Student">Student</option>
+                            <option value="Teacher">Teacher</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label-dark">Phone</label>
+                        <input class="form-ctrl" name="Dto.PhoneNumber" placeholder="+992 …" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-ft">
+                <button type="button" class="btn-ghost" onclick="closeModal('modal-create')">Cancel</button>
+                <button type="submit" class="btn-accent">
+                    <i class="bi bi-check-lg"></i> Create User
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@* ── Styles ── *@
+<style>
+    .modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.6);
+        z-index: 1000;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(2px);
+    }
+    .modal-overlay.show { display: flex; }
+
+    .modal-box {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        width: 100%;
+        max-width: 480px;
+        max-height: 90vh;
+        overflow-y: auto;
+        animation: popIn 0.18s ease;
+    }
+    @@keyframes popIn {
+        from { opacity:0; transform:scale(0.96) translateY(8px); }
+        to   { opacity:1; transform:scale(1)    translateY(0);   }
+    }
+
+    .modal-hd {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 22px;
+        border-bottom: 1px solid var(--border);
+        font-size: 15px;
+        font-weight: 600;
+    }
+    .modal-bd { padding: 22px; }
+    .modal-ft {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        padding: 14px 22px;
+        border-top: 1px solid var(--border);
+    }
+
+    .btn-close-x {
+        background: transparent;
+        border: none;
+        color: var(--text-3);
+        cursor: pointer;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        padding: 4px;
+        border-radius: 5px;
+        transition: color 0.15s;
+    }
+    .btn-close-x:hover { color: var(--text-1); }
+
+    .detail-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .detail-icon {
+        width: 32px; height: 32px;
+        border-radius: 7px;
+        background: var(--bg-hover);
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+    }
+
+    /* Toggle switch */
+    .toggle-wrap { position: relative; display: inline-flex; align-items: center; }
+    .toggle-cb { position: absolute; opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+        display: inline-block;
+        width: 38px; height: 20px;
+        border-radius: 20px;
+        background: var(--border);
+        position: relative;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .toggle-cb:checked + .toggle-track { background: var(--success); }
+    .toggle-thumb {
+        position: absolute;
+        top: 2px; left: 2px;
+        width: 16px; height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        transition: left 0.2s;
+    }
+    .toggle-cb:checked + .toggle-track .toggle-thumb { left: 20px; }
+
+    #toast {
+        position: fixed;
+        top: 18px; right: 20px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--success);
+        color: var(--text-1);
+        padding: 12px 20px;
+        border-radius: 8px;
+        font-size: 13px;
+        z-index: 9999;
+        box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+        animation: slideIn 0.2s ease;
+    }
+    #toast.error { border-left-color: var(--danger); }
+    @@keyframes slideIn {
+        from { opacity:0; transform:translateX(20px); }
+        to   { opacity:1; transform:translateX(0); }
+    }
+</style>
+
+@section Scripts {
+<script>
+    function openModal(id)  { document.getElementById(id).style.display = 'flex'; }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    // Close on backdrop click
+    document.querySelectorAll('.modal-overlay').forEach(el => {
+        el.addEventListener('click', e => { if (e.target === el) closeModal(el.id); });
+    });
+
+    // Auto-dismiss toast
+    const toast = document.getElementById('toast');
+    if (toast) setTimeout(() => toast.remove(), 3500);
+</script>
+}

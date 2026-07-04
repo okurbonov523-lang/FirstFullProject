@@ -1,0 +1,75 @@
+@using Application.DTOs.PaymentDto
+
+<div class="glass-card p-4 h-100 fade-in">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="mb-0 fw-bold">Последние покупки</h6>
+        <a href="/purchases" class="small">Все покупки <i class="bi bi-arrow-right"></i></a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Студент</th>
+                    <th>Курс</th>
+                    <th>Сумма</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (IsLoading)
+                {
+                    @for (var i = 0; i < 5; i++)
+                    {
+                        <tr><td colspan="4"><div class="skeleton" style="height:18px;"></div></td></tr>
+                    }
+                }
+                else if (Payments.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center text-muted-soft py-4">Нет данных</td></tr>
+                }
+                else
+                {
+                    @foreach (var p in Payments)
+                    {
+                        <tr>
+                            <td class="fw-semibold">
+                                <span class="text-truncate d-inline-block" style="max-width:95px;">@p.StudentName</span>
+                            </td>
+                            <td class="text-secondary-soft">
+                                <span class="text-truncate d-inline-block" style="max-width:120px;">@p.CourseTitle</span>
+                            </td>
+                            <td class="fw-semibold">$@p.Amount.ToString("0.##")</td>
+                            <td>
+                                <span class="badge-soft @StatusBadge(p.Status)">@StatusLabel(p.Status)</span>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<GetPaymentDto> Payments { get; set; } = [];
+    [Parameter] public bool IsLoading { get; set; }
+
+    private static string StatusBadge(string status) => status switch
+    {
+        "Paid" => "badge-success",
+        "Pending" => "badge-warning",
+        "Failed" => "badge-danger",
+        "Refunded" => "badge-info",
+        _ => "badge-neutral"
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Paid" => "Оплачено",
+        "Pending" => "Ожидание",
+        "Failed" => "Ошибка",
+        "Refunded" => "Возврат",
+        _ => status
+    };
+}

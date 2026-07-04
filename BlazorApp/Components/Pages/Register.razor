@@ -1,0 +1,102 @@
+@page "/register"
+@layout BlazorApp.Components.Layout.EmptyLayout
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@using Application.DTOs.PasswordsDto
+@using BlazorApp.Services.Api
+@inject AuthApiClient AuthApi
+@inject NavigationManager Nav
+
+<PageTitle>Регистрация — Course Academy</PageTitle>
+
+<div class="login-screen">
+    <div class="login-glow"></div>
+
+    <div class="login-card glass-card fade-in">
+        <div class="login-brand">
+            <div class="brand-mark-lg">
+                <i class="bi bi-mortarboard-fill"></i>
+            </div>
+            <h4 class="fw-bold mb-0">Course Academy</h4>
+            <p class="text-secondary-soft small mb-0">Регистрация студента</p>
+        </div>
+
+        <div class="mt-4">
+            <div class="mb-3">
+                <label class="form-label">Полное имя</label>
+                <input class="form-control" @bind="_model.FullName" placeholder="Иван Иванов" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" @bind="_model.Email" placeholder="you@mail.dev" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Пароль</label>
+                <input type="password" class="form-control" @bind="_model.Password" placeholder="Минимум 6 символов" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="login-error"><i class="bi bi-exclamation-circle-fill"></i> @_error</div>
+            }
+            @if (!string.IsNullOrEmpty(_success))
+            {
+                <div class="login-error" style="background:var(--success-soft); color:#86EFAC;">
+                    <i class="bi bi-check-circle-fill"></i> @_success
+                </div>
+            }
+
+            <button class="btn btn-brand w-100 mt-2" disabled="@_isLoading" @onclick="HandleRegisterAsync">
+                @if (_isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                }
+                Зарегистрироваться
+            </button>
+        </div>
+
+        <p class="text-center text-secondary-soft small mt-3 mb-0">
+            Уже есть аккаунт? <a href="/login">Войти</a>
+        </p>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterDto _model = new();
+    private string? _error;
+    private string? _success;
+    private bool _isLoading;
+
+    private async Task HandleRegisterAsync()
+    {
+        _error = null;
+        _success = null;
+
+        if (string.IsNullOrWhiteSpace(_model.FullName) || string.IsNullOrWhiteSpace(_model.Email))
+        {
+            _error = "Заполните имя и email.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_model.Password) || _model.Password.Length < 6)
+        {
+            _error = "Пароль должен быть не короче 6 символов.";
+            return;
+        }
+
+        _isLoading = true;
+        var result = await AuthApi.RegisterAsync(_model);
+        _isLoading = false;
+
+        if (!result.IsSuccess)
+        {
+            _error = result.Error ?? "Не удалось зарегистрироваться.";
+            return;
+        }
+
+        _success = "Регистрация прошла успешно! Сейчас перенаправим на вход...";
+        StateHasChanged();
+        await Task.Delay(1500);
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}
